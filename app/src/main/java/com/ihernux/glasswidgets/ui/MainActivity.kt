@@ -823,18 +823,18 @@ private fun LiveThemePreviewCard(
                     modifier = Modifier
                         .weight(1f)
                         .height(74.dp)
-                        .clip(shape)
+                        .clip(CircleShape)
                         .background(baseColor)
-                        .border(1.dp, rimColor, shape)
-                        .padding(12.dp),
+                        .border(1.dp, rimColor, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                            Text(if (isTr) "Ekran süresi" else "Screen time", color = Color(0xFFC8CDD5), fontSize = 10.sp, maxLines = 1)
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(if (isTr) "Ekran süresi" else "Screen time", color = Color(0xFFD0D5DD), fontSize = 10.sp, maxLines = 1)
                             Text(
                                 text = ScreenTimeCalculator.formatDuration(screenTimeSummary.totalMinutes, isTr),
                                 color = Color.White,
@@ -844,16 +844,43 @@ private fun LiveThemePreviewCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Canvas(modifier = Modifier.size(30.dp)) {
-                            val stroke = Stroke(width = 6f)
-                            drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, style = stroke)
-                            val palette = listOf(Color.White, Color(0xFFD4D4D4), Color(0xFFA8A8A8), Color(0xFF888888))
+                        Canvas(modifier = Modifier.size(38.dp)) {
+                            val sw = size.minDimension * 0.28f
+                            val stroke = Stroke(width = sw)
+                            val inset = sw / 2f
+                            val arcSize = Size(size.width - sw, size.height - sw)
+                            val arcTopLeft = Offset(inset, inset)
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.22f),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = stroke,
+                            )
+                            val palette = listOf(
+                                Color(0xFAFFFFFF),
+                                Color(0xD7CCD2DA),
+                                Color(0xB4949BA5),
+                                Color(0x91626872),
+                                Color(0x73484D56),
+                            )
                             if (screenTimeSummary.totalMinutes > 0L && screenTimeSummary.topShares.isNotEmpty()) {
+                                val shares = screenTimeSummary.topShares
                                 var start = -90f
-                                screenTimeSummary.topShares.forEachIndexed { idx, share ->
-                                    val sweep = (share * 360f - 4f).coerceAtLeast(3f)
-                                    drawArc(palette[idx.coerceAtMost(palette.lastIndex)], start, sweep, false, style = stroke)
-                                    start += share * 360f
+                                shares.forEachIndexed { idx, share ->
+                                    val sweep = if (idx == shares.lastIndex) (270f - start).coerceAtLeast(1f) else (share * 360f).coerceAtLeast(2f)
+                                    drawArc(
+                                        color = palette[idx.coerceAtMost(palette.lastIndex)],
+                                        startAngle = start,
+                                        sweepAngle = sweep,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = stroke,
+                                    )
+                                    start += sweep
                                 }
                             }
                         }

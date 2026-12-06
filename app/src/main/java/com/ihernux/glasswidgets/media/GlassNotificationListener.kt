@@ -5,12 +5,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.ihernux.glasswidgets.core.ThemeConfig
 import com.ihernux.glasswidgets.core.ThemeStore
@@ -204,42 +208,56 @@ class GlassNotificationListener : NotificationListenerService() {
             config: ThemeConfig,
             refreshWidgets: Boolean,
         ) {
+            val existing = MediaStateStore.load(context)
             if (controller == null) {
-                val defaultPkg = if (config.mediaSourceMode == ThemeConfig.MEDIA_SOURCE_YT_MUSIC) YT_MUSIC_PKG else ""
-                MediaStateStore.save(
-                    context = context,
-                    title = "",
-                    artist = "",
-                    packageName = defaultPkg,
-                    isPlaying = false,
-                    artBitmap = null,
-                    monochromeArt = config.monochromeAlbumArt,
-                )
+                if (existing.title.isNotBlank() &&
+                    MediaSessionFilter.isPackageAllowed(existing.packageName, config.mediaSourceMode)
+                ) {
+                    // Preserve last played track info & artwork even after the player closes
+                    MediaStateStore.setPlaying(context, false)
+                } else {
+                    val defaultPkg = if (config.mediaSourceMode == ThemeConfig.MEDIA_SOURCE_YT_MUSIC) YT_MUSIC_PKG else ""
+                    MediaStateStore.save(
+                        context = context,
+                        title = "",
+                        artist = "",
+                        packageName = defaultPkg,
+                        isPlaying = false,
+                        artBitmap = null,
+                        monochromeArt = config.monochromeAlbumArt,
+                    )
+                }
                 if (refreshWidgets) {
                     MediaWidgetProvider.updateAll(context)
                 }
                 return
             }
 
+            val pkg = controller.packageName.orEmpty()
             val meta = controller.metadata
             val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
-            val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-                ?: ""
-            val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
 
-            MediaStateStore.save(
-                context = context,
-                title = title,
-                artist = artist,
-                packageName = controller.packageName.orEmpty(),
-                isPlaying = playing,
-                artBitmap = art,
-                monochromeArt = config.monochromeAlbumArt,
-            )
+            if (title.isBlank() && existing.packageName == pkg && existing.title.isNotBlank()) {
+                MediaStateStore.setPlaying(context, playing)
+            } else {
+                val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                    ?: ""
+                val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+
+                MediaStateStore.save(
+                    context = context,
+                    title = title,
+                    artist = artist,
+                    packageName = pkg,
+                    isPlaying = playing,
+                    artBitmap = art,
+                    monochromeArt = config.monochromeAlbumArt,
+                )
+            }
             if (refreshWidgets) {
                 MediaWidgetProvider.updateAll(context)
             }
@@ -255,16 +273,59 @@ class GlassNotificationListener : NotificationListenerService() {
                 return
             }
             val mode = ThemeStore.load(context).mediaSourceMode
-            val controller = pickController(controllers, mode) ?: return
-            val controls = controller.transportControls
-            when (action) {
-                ACTION_PREV -> controls.skipToPrevious()
-                ACTION_NEXT -> controls.skipToNext()
-                ACTION_PLAY_PAUSE -> {
-                    val wasPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
-                    if (wasPlaying) controls.pause() else controls.play()
-                    MediaStateStore.setPlaying(context, !wasPlaying)
+            val controller = pickController(controllers, mode)
+            if (controller != null) {
+                val controls = controller.transportControls
+                when (action) {
+                    ACTION_PREV -> controls.skipToPrevious()
+                    ACTION_NEXT -> controls.skipToNext()
+                    ACTION_PLAY_PAUSE -> {
+                        val wasPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+                        if (wasPlaying) controls.pause() else controls.play()
+                        MediaStateStore.setPlaying(context, !wasPlaying)
+                    }
                 }
+                return
+            }
+            sendMediaButtonWakeup(context, action, mode)
+        }
+
+        private fun sendMediaButtonWakeup(context: Context, action: String, mode: String) {
+            val keyCode = when (action) {
+                ACTION_PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY
+                ACTION_NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+                ACTION_PREV -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                else -> return
+            }
+            val snap = MediaStateStore.load(context)
+            val targetPkg = snap.packageName.takeIf { MediaSessionFilter.isPackageAllowed(it, mode) }
+                ?: YT_MUSIC_PKG
+
+            val queryIntent = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(targetPkg)
+            val matches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.queryBroadcastReceivers(
+                    queryIntent,
+                    PackageManager.ResolveInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.queryBroadcastReceivers(queryIntent, 0)
+            }
+            val receiverComponent = matches.firstOrNull()?.activityInfo?.let {
+                ComponentName(it.packageName, it.name)
+            }
+            val now = SystemClock.uptimeMillis()
+            for (keyAction in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                val mediaIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                    if (receiverComponent != null) {
+                        component = receiverComponent
+                    } else {
+                        setPackage(targetPkg)
+                    }
+                    putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now, keyAction, keyCode, 0))
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
+                }
+                context.sendBroadcast(mediaIntent)
             }
         }
     }

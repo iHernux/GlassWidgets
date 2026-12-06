@@ -17,6 +17,9 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
+        <intent>
             <action android:name="android.speech.action.WEB_SEARCH" />
         </intent>
     </queries>

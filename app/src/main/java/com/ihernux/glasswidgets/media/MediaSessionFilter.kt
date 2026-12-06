@@ -24,6 +24,16 @@ object MediaSessionFilter {
         "com.piyush.music",
     )
 
+    fun isPackageAllowed(packageName: String, mode: String): Boolean {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return false
+        return when (ThemeConfig.normalizeMediaSourceMode(mode)) {
+            ThemeConfig.MEDIA_SOURCE_YT_MUSIC -> pkg == YT_MUSIC_PKG
+            ThemeConfig.MEDIA_SOURCE_MUSIC_APPS -> pkg in MUSIC_PACKAGES
+            else -> true
+        }
+    }
+
     fun selectIndex(
         candidates: List<MediaSessionCandidate>,
         mode: String = ThemeConfig.MEDIA_SOURCE_YT_MUSIC,

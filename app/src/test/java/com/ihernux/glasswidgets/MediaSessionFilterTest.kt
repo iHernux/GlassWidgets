@@ -4,10 +4,26 @@ import com.ihernux.glasswidgets.core.ThemeConfig
 import com.ihernux.glasswidgets.media.MediaSessionCandidate
 import com.ihernux.glasswidgets.media.MediaSessionFilter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaSessionFilterTest {
+
+    @Test
+    fun isPackageAllowed_enforcesConfiguredSourceFilter() {
+        assertTrue(MediaSessionFilter.isPackageAllowed(MediaSessionFilter.YT_MUSIC_PKG, ThemeConfig.MEDIA_SOURCE_YT_MUSIC))
+        assertFalse(MediaSessionFilter.isPackageAllowed("com.spotify.music", ThemeConfig.MEDIA_SOURCE_YT_MUSIC))
+        assertFalse(MediaSessionFilter.isPackageAllowed("com.sec.android.app.sbrowser", ThemeConfig.MEDIA_SOURCE_YT_MUSIC))
+        assertFalse(MediaSessionFilter.isPackageAllowed("", ThemeConfig.MEDIA_SOURCE_YT_MUSIC))
+
+        assertTrue(MediaSessionFilter.isPackageAllowed("com.spotify.music", ThemeConfig.MEDIA_SOURCE_MUSIC_APPS))
+        assertFalse(MediaSessionFilter.isPackageAllowed("com.sec.android.app.sbrowser", ThemeConfig.MEDIA_SOURCE_MUSIC_APPS))
+
+        assertTrue(MediaSessionFilter.isPackageAllowed("com.sec.android.app.sbrowser", ThemeConfig.MEDIA_SOURCE_ANY))
+        assertFalse(MediaSessionFilter.isPackageAllowed("", ThemeConfig.MEDIA_SOURCE_ANY))
+    }
 
     @Test
     fun ytMusicMode_ignoresOtherPlayingAudioAndReturnsNull() {

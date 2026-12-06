@@ -16,14 +16,14 @@
         android:layout_height="match_parent"
         android:orientation="horizontal">
 
-        <View
+        <FrameLayout
             android:id="@+id/screentime_open_area"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="65"
             android:contentDescription="Open Digital Wellbeing" />
 
-        <View
+        <FrameLayout
             android:id="@+id/screentime_refresh_area"
             android:layout_width="0dp"
             android:layout_height="match_parent"

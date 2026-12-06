@@ -12,14 +12,14 @@ Local-first frosted-glass and monochrome Android widget suite designed to match 
   <img src="docs/screenshots/theme-studio.png" alt="GlassWidgets Theme Studio" width="42%">
 </p>
 
-## Included Widgets (`v0.1.1`)
+## Included Widgets (`v0.1.2`)
 
 | Widget | Size | Capabilities |
 | :--- | :--- | :--- |
-| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), monochrome album art toggle, and clean player tap routing separate from Prev / Play-Pause / Next controls. |
+| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), preserves last-played track metadata/art after player exit, wakes/resumes via `ACTION_MEDIA_BUTTON` when closed, and routes info taps cleanly separate from transport controls. |
 | **Glass Calendar** | `2×2` | Monochrome month grid (Monday-first) with localized headers, automatic date/timezone updates, responsive resizing, and system calendar launch on tap. |
-| **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` (pausing on screen-off/lock and excluding launchers), dynamically scales typography without overlapping the 4-segment donut, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
-| **Glass Direct Dial** | `2×1` | Dual frosted-glass contact tiles with translucent monogram badges, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` fallback. |
+| **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` (pausing on screen-off/lock and excluding launchers), renders a concentric frosted pill with One UI-proportioned chunky contiguous monochrome donut & auto-fitted text, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
+| **Glass Direct Dial** | `2×1` | Dual circular frosted-glass contact capsules (`#CCCCCC` gradient) with auto-fitted names, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` support. |
 | **Glass Search Bar** | `4×1` | Responsive translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. |
 
 ## Shared Theme Engine

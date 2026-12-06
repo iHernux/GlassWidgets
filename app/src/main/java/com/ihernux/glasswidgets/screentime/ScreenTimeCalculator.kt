@@ -41,6 +41,9 @@ object ScreenTimeCalculator {
         "com.android.systemui",
         "com.samsung.android.app.aodservice",
         "com.samsung.android.honeyboard",
+        "com.android.permissioncontroller",
+        "com.samsung.android.permissioncontroller",
+        "com.samsung.android.incallui",
     )
 
     fun formatDuration(totalMinutes: Long, isTurkish: Boolean = Locale.getDefault().language == "tr"): String {

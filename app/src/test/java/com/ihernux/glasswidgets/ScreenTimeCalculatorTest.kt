@@ -99,16 +99,12 @@ class ScreenTimeCalculatorTest {
     }
 
     @Test
-    fun screenTimeLayout_preventsTextDonutOverlapAcrossWidgetSizes() {
-        val wideSizes = listOf(
-            320f to 160f,
-            440f to 220f,
-            240f to 180f,
-            600f to 180f,
-        )
-        for ((w, h) in wideSizes) {
+    fun screenTimeLayout_preventsTextDonutOverlapAndScalesChunkyStrokeAcrossSizes() {
+        val pillSizes = listOf(320f to 160f, 440f to 219f, 600f to 180f)
+        for ((w, h) in pillSizes) {
             val m = ScreenTimeLayout.compute(w, h)
             assertTrue("Expected donut for ${w}x${h}", m.showDonut)
+            assertTrue("Expected pill shape for ${w}x${h}", m.isPillShape)
             assertTrue(
                 "Text overlaps donut for ${w}x${h}: ${m.textLeftX + m.maxTextWidth} >= ${m.ringLeftEdge}",
                 m.textLeftX + m.maxTextWidth < m.ringLeftEdge,
@@ -118,8 +114,23 @@ class ScreenTimeCalculatorTest {
             assertTrue(m.ringCenterY + m.donutDiameter / 2f <= h)
         }
 
+        val a55Default = ScreenTimeLayout.compute(440f, 219f)
+        assertTrue("Expected chunky stroke on 440x219, got ${a55Default.strokeWidth}", a55Default.strokeWidth > 35f)
+
+        val a55ThreeByTwo = ScreenTimeLayout.compute(690f, 498f)
+        assertTrue(a55ThreeByTwo.showDonut)
+        assertFalse(a55ThreeByTwo.isPillShape)
+        assertTrue("Expected chunky stroke on 690x498, got ${a55ThreeByTwo.strokeWidth}", a55ThreeByTwo.strokeWidth > 60f)
+        assertTrue(a55ThreeByTwo.textLeftX + a55ThreeByTwo.maxTextWidth < a55ThreeByTwo.ringLeftEdge)
+
+        val narrow3x2 = ScreenTimeLayout.compute(240f, 180f)
+        assertTrue(narrow3x2.showDonut)
+        assertFalse(narrow3x2.isPillShape)
+        assertTrue(narrow3x2.textLeftX + narrow3x2.maxTextWidth < narrow3x2.ringLeftEdge)
+
         val square = ScreenTimeLayout.compute(180f, 180f)
         assertFalse(square.showDonut)
+        assertFalse(square.isPillShape)
         assertTrue(square.textLeftX + square.maxTextWidth <= 180f)
     }
 }

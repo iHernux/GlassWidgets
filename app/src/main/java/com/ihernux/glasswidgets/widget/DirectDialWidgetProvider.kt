@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -61,10 +62,9 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
             val gapPx = GlassBackgroundRenderer.dpToPx(context, 8f)
             val slotW = ((wPx - gapPx) / 2).coerceAtLeast(60)
             val slotH = hPx.coerceAtLeast(60)
-            val radiusPx = GlassBackgroundRenderer.dpToPx(context, config.cornerRadiusDp.toFloat()).toFloat()
 
-            val bmp1 = renderSlotBitmap(slotW, slotH, radiusPx, config, config.contact1Name, config.contact1Phone, isTr)
-            val bmp2 = renderSlotBitmap(slotW, slotH, radiusPx, config, config.contact2Name, config.contact2Phone, isTr)
+            val bmp1 = renderSlotBitmap(slotW, slotH, config, config.contact1Name, config.contact1Phone, isTr)
+            val bmp2 = renderSlotBitmap(slotW, slotH, config, config.contact2Name, config.contact2Phone, isTr)
 
             val rv = RemoteViews(context.packageName, R.layout.widget_direct_dial)
             rv.setImageViewBitmap(R.id.dial_slot_1, bmp1)
@@ -79,98 +79,127 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
         private fun renderSlotBitmap(
             slotW: Int,
             slotH: Int,
-            radiusPx: Float,
             config: ThemeConfig,
             rawName: String,
             rawPhone: String,
             isTr: Boolean,
         ): Bitmap {
-            val bmp = GlassBackgroundRenderer.renderCardBitmap(slotW, slotH, radiusPx, config)
+            val bmp = Bitmap.createBitmap(slotW, slotH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             val w = slotW.toFloat()
             val h = slotH.toFloat()
+            val minDim = minOf(w, h)
 
-            val cleanPhone = DirectDialFormatter.sanitizePhone(rawPhone)
-            val configured = cleanPhone.isNotEmpty()
-            val monogram = DirectDialFormatter.monogram(rawName)
-            val label = DirectDialFormatter.displayLabel(rawName, rawPhone, isTr)
-
-            val isWide = w >= h * 1.45f
-            val r = if (isWide) {
-                (h * 0.28f).coerceIn(14f, 44f)
+            val isCircle = w <= h * 1.25f
+            val shapeRect: RectF
+            val radiusPx: Float
+            if (isCircle) {
+                val diameter = minDim * 0.92f
+                radiusPx = diameter * 0.5f
+                val left = (w - diameter) * 0.5f
+                val top = (h - diameter) * 0.5f
+                shapeRect = RectF(left, top, left + diameter, top + diameter)
             } else {
-                (minOf(w, h) * 0.21f).coerceIn(14f, 38f)
+                shapeRect = RectF(4f, 4f, w - 4f, h - 4f)
+                radiusPx = minOf(shapeRect.width(), shapeRect.height()) * 0.5f
             }
-            val cx = if (isWide) maxOf(h * 0.14f, 12f) + r else w * 0.5f
-            val cy = if (isWide) h * 0.5f else h * 0.37f
 
-            val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.argb(if (configured) 36 else 22, 255, 255, 255)
-            }
-            val badgeRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = maxOf(1.5f, r * 0.085f)
-                color = Color.argb(if (configured) 115 else 72, 255, 255, 255)
-            }
-            canvas.drawCircle(cx, cy, r, badgeFill)
-            canvas.drawCircle(cx, cy, r, badgeRim)
+            GlassBackgroundRenderer.drawFrostedShape(
+                canvas = canvas,
+                rect = shapeRect,
+                cornerRadiusPx = radiusPx,
+                config = config,
+                topAlphaFactor = 1.22f,
+                bottomAlphaFactor = 0.85f,
+                minAlpha = 26,
+            )
 
-            if (configured) {
-                if (monogram.isNotEmpty()) {
-                    val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color.WHITE
-                        textSize = r * 1.05f
-                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                        textAlign = Paint.Align.CENTER
-                    }
-                    val baseY = cy - (monoPaint.descent() + monoPaint.ascent()) / 2f
-                    canvas.drawText(monogram, cx, baseY, monoPaint)
-                } else {
-                    val plusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color.WHITE
-                        textSize = r * 0.95f
-                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                        textAlign = Paint.Align.CENTER
-                    }
-                    val baseY = cy - (plusPaint.descent() + plusPaint.ascent()) / 2f
-                    canvas.drawText("#", cx, baseY, plusPaint)
-                }
-            } else {
+            val cx = shapeRect.centerX()
+            val cy = shapeRect.centerY()
+            val configured = DirectDialFormatter.sanitizePhone(rawPhone).isNotEmpty()
+
+            if (!configured) {
                 val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    strokeWidth = maxOf(2f, r * 0.11f)
+                    strokeWidth = maxOf(2.5f, minDim * 0.022f)
                     strokeCap = Paint.Cap.ROUND
                     color = Color.argb(185, 255, 255, 255)
                 }
-                val arm = r * 0.42f
+                val arm = minDim * 0.13f
                 canvas.drawLine(cx - arm, cy, cx + arm, cy, crossPaint)
                 canvas.drawLine(cx, cy - arm, cx, cy + arm, crossPaint)
+                return bmp
             }
+
+            val label = DirectDialFormatter.displayLabel(rawName, rawPhone, isTr)
+            val maxTextW = if (isCircle) {
+                (shapeRect.width() * 0.78f).coerceAtLeast(24f)
+            } else {
+                (shapeRect.width() * 0.82f).coerceAtLeast(24f)
+            }
+            val maxFont = (minDim * 0.24f).coerceIn(14f, 56f)
+            val minFont = (minDim * 0.145f).coerceIn(11f, maxFont)
 
             val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (configured) Color.WHITE else Color.argb(180, 235, 235, 235)
-                textSize = (h * 0.155f).coerceIn(14f, 34f)
-                typeface = Typeface.create(Typeface.DEFAULT, if (configured) Typeface.BOLD else Typeface.NORMAL)
+                color = Color.WHITE
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
             }
 
-            if (isWide) {
-                val pad = maxOf(h * 0.14f, 12f)
-                val textX = cx + r + pad * 0.70f
-                val maxW = (w - pad - textX).coerceAtLeast(20f)
-                val fitted = TextUtils.ellipsize(label, namePaint, maxW, TextUtils.TruncateAt.END).toString()
-                namePaint.textAlign = Paint.Align.LEFT
-                val baseY = cy - (namePaint.descent() + namePaint.ascent()) / 2f
-                canvas.drawText(fitted, textX, baseY, namePaint)
+            var fontSize = maxFont
+            namePaint.textSize = fontSize
+            while (fontSize > minFont && namePaint.measureText(label) > maxTextW) {
+                fontSize = (fontSize - 1f).coerceAtLeast(minFont)
+                namePaint.textSize = fontSize
+            }
+
+            if (namePaint.measureText(label) <= maxTextW) {
+                val baseY = cy - (namePaint.descent() + namePaint.ascent()) * 0.5f
+                canvas.drawText(label, cx, baseY, namePaint)
+            } else if (' ' in label) {
+                val spaceIdx = findMiddleSpace(label)
+                val line1 = TextUtils.ellipsize(
+                    label.substring(0, spaceIdx).trim(),
+                    namePaint,
+                    maxTextW,
+                    TextUtils.TruncateAt.END,
+                ).toString()
+                val line2 = TextUtils.ellipsize(
+                    label.substring(spaceIdx + 1).trim(),
+                    namePaint,
+                    maxTextW,
+                    TextUtils.TruncateAt.END,
+                ).toString()
+                val lineH = namePaint.descent() - namePaint.ascent()
+                val lineGap = (lineH * 0.12f).coerceAtLeast(2f)
+                val top = cy - (lineH * 2f + lineGap) * 0.5f
+                val base1 = top - namePaint.ascent()
+                val base2 = base1 + lineH + lineGap
+                canvas.drawText(line1, cx, base1, namePaint)
+                canvas.drawText(line2, cx, base2, namePaint)
             } else {
-                val maxW = (w * 0.84f).coerceAtLeast(20f)
-                val fitted = TextUtils.ellipsize(label, namePaint, maxW, TextUtils.TruncateAt.END).toString()
-                namePaint.textAlign = Paint.Align.CENTER
-                val baseY = h * 0.79f - (namePaint.descent() + namePaint.ascent()) / 2f
+                val fitted = TextUtils.ellipsize(label, namePaint, maxTextW, TextUtils.TruncateAt.END).toString()
+                val baseY = cy - (namePaint.descent() + namePaint.ascent()) * 0.5f
                 canvas.drawText(fitted, cx, baseY, namePaint)
             }
 
             return bmp
+        }
+
+        private fun findMiddleSpace(text: String): Int {
+            val mid = text.length / 2
+            var best = -1
+            var bestDist = Int.MAX_VALUE
+            for (i in text.indices) {
+                if (text[i] == ' ') {
+                    val d = kotlin.math.abs(i - mid)
+                    if (d < bestDist) {
+                        bestDist = d
+                        best = i
+                    }
+                }
+            }
+            return if (best > 0) best else text.indexOf(' ')
         }
 
         private fun bindSlotIntent(
