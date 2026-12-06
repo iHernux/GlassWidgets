@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">GlassWidgets</string>
+    <string name="media_listener_label">GlassWidgets Media Sync</string>
+    <string name="widget_media_label">Glass Media Player (4×1)</string>
+    <string name="widget_calendar_label">Glass Calendar (2×2)</string>
+    <string name="widget_screentime_label">Glass Screen Time (2×1)</string>
+    <string name="widget_dial_label">Glass Direct Dial (2×1)</string>
+    <string name="widget_search_label">Glass Search Bar (4×1)</string>
+</resources>
