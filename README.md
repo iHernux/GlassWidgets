@@ -12,15 +12,15 @@ Local-first frosted-glass and monochrome Android widget suite designed to match 
   <img src="docs/screenshots/theme-studio.png" alt="GlassWidgets Theme Studio" width="42%">
 </p>
 
-## Included Widgets (`v0.1.0`)
+## Included Widgets (`v0.1.1`)
 
 | Widget | Size | Capabilities |
 | :--- | :--- | :--- |
-| **Glass Media Player** | `4×1` | Syncs with YouTube Music and active media sessions via `NotificationListenerService`; optional monochrome album art filter + Prev / Play-Pause / Next controls. |
-| **Glass Calendar** | `2×2` | Monochrome month grid (Monday-first) with localized headers and high-contrast today highlight; opens the system calendar on tap. |
-| **Glass Screen Time** | `2×1` | Queries today's foreground usage via `UsageStatsManager` and renders a 4-segment monochrome donut chart. |
-| **Glass Direct Dial** | `2×1` | Dual frosted contact capsules with custom initials; supports `ACTION_CALL` (when granted) or `ACTION_DIAL` fallback. |
-| **Glass Search Bar** | `4×1` | Translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. |
+| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), monochrome album art toggle, and clean player tap routing separate from Prev / Play-Pause / Next controls. |
+| **Glass Calendar** | `2×2` | Monochrome month grid (Monday-first) with localized headers, automatic date/timezone updates, responsive resizing, and system calendar launch on tap. |
+| **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` (pausing on screen-off/lock and excluding launchers), dynamically scales typography without overlapping the 4-segment donut, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
+| **Glass Direct Dial** | `2×1` | Dual frosted-glass contact tiles with translucent monogram badges, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` fallback. |
+| **Glass Search Bar** | `4×1` | Responsive translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. |
 
 ## Shared Theme Engine
 
@@ -28,8 +28,9 @@ Every widget draws from a single `ThemeConfig` stored locally in `SharedPreferen
 
 - **Base Hex Color** (defaults to `#CCCCCC` to blend seamlessly with translucent One UI folders)
 - **Opacity (`0%–45%`)** & **Corner Radius (`8–36 dp`)**
-- **Frosted Rim** toggle & **Monochrome Album Art** toggle
-- **One-tap Apply to All Widgets** broadcasts `APPWIDGET_UPDATE` across all 5 providers simultaneously
+- **Frosted Rim**, **Monochrome Album Art**, and **Media Widget Source** selector (`YT Music` / `Music Apps` / `Any Audio`)
+- **One-tap Native Contacts Picker** for both Direct Dial slots without requesting `READ_CONTACTS`
+- **One-tap Apply to All Widgets** syncs active media sessions and broadcasts `APPWIDGET_UPDATE` across all 5 providers simultaneously
 
 ## Architecture
 

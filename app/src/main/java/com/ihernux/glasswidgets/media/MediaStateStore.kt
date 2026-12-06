@@ -82,6 +82,12 @@ object MediaStateStore {
         return android.graphics.BitmapFactory.decodeFile(f.absolutePath)
     }
 
+    fun setPlaying(context: Context, isPlaying: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_PLAYING, isPlaying)
+            .apply()
+    }
+
     private fun artFile(context: Context): File = File(context.filesDir, ART_FILE)
 
     private fun toSquareArt(src: Bitmap, monochrome: Boolean): Bitmap {

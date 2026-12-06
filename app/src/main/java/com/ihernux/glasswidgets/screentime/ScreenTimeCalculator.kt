@@ -1,10 +1,10 @@
 package com.ihernux.glasswidgets.screentime
 
 import android.app.AppOpsManager
-import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import java.time.LocalDate
 import java.time.ZoneId
@@ -15,7 +15,33 @@ data class ScreenTimeSummary(
     val topShares: List<Float>,
 )
 
+data class UsageEventRecord(
+    val packageName: String,
+    val eventType: Int,
+    val timestampMs: Long,
+    val className: String = "",
+)
+
 object ScreenTimeCalculator {
+    const val EVENT_ACTIVITY_RESUMED = 1
+    const val EVENT_ACTIVITY_PAUSED = 2
+    const val EVENT_SCREEN_INTERACTIVE = 15
+    const val EVENT_SCREEN_NON_INTERACTIVE = 16
+    const val EVENT_KEYGUARD_SHOWN = 17
+    const val EVENT_KEYGUARD_HIDDEN = 18
+    const val EVENT_ACTIVITY_STOPPED = 23
+    const val EVENT_DEVICE_SHUTDOWN = 26
+
+    private const val MAX_SINGLE_SEGMENT_MS = 4L * 3_600_000L
+
+    val DEFAULT_EXCLUDED_PACKAGES: Set<String> = setOf(
+        "com.sec.android.app.launcher",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.android.systemui",
+        "com.samsung.android.app.aodservice",
+        "com.samsung.android.honeyboard",
+    )
 
     fun formatDuration(totalMinutes: Long, isTurkish: Boolean = Locale.getDefault().language == "tr"): String {
         val safe = totalMinutes.coerceAtLeast(0L)
@@ -39,6 +65,76 @@ object ScreenTimeCalculator {
         return combined.map { it.toFloat() / total }
     }
 
+    fun aggregateUsageEvents(
+        events: List<UsageEventRecord>,
+        startOfDayMs: Long,
+        nowMs: Long,
+        isScreenInteractive: Boolean = true,
+        excludedPackages: Set<String> = DEFAULT_EXCLUDED_PACKAGES,
+    ): ScreenTimeSummary {
+        if (events.isEmpty() || nowMs <= startOfDayMs) {
+            return ScreenTimeSummary(0L, emptyList())
+        }
+
+        val sorted = events.sortedBy { it.timestampMs }
+        val durationsMs = HashMap<String, Long>()
+        var currentPkg: String? = null
+        var currentClass = ""
+        var currentStartMs = startOfDayMs
+        var screenOn = true
+
+        fun closeCurrent(endMs: Long) {
+            val pkg = currentPkg ?: return
+            if (screenOn && pkg !in excludedPackages && endMs > currentStartMs) {
+                val delta = (endMs - currentStartMs).coerceAtMost(MAX_SINGLE_SEGMENT_MS)
+                durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + delta
+            }
+            currentPkg = null
+            currentClass = ""
+        }
+
+        for (ev in sorted) {
+            val ts = ev.timestampMs.coerceIn(startOfDayMs, nowMs)
+            when (ev.eventType) {
+                EVENT_ACTIVITY_RESUMED -> {
+                    screenOn = true
+                    if (ev.packageName.isBlank()) continue
+                    if (currentPkg == ev.packageName) {
+                        currentClass = ev.className
+                    } else {
+                        closeCurrent(ts)
+                        currentPkg = ev.packageName
+                        currentClass = ev.className
+                        currentStartMs = ts
+                    }
+                }
+                EVENT_ACTIVITY_PAUSED, EVENT_ACTIVITY_STOPPED -> {
+                    if (currentPkg == ev.packageName &&
+                        (currentClass.isEmpty() || ev.className.isEmpty() || currentClass == ev.className)
+                    ) {
+                        closeCurrent(ts)
+                    }
+                }
+                EVENT_SCREEN_NON_INTERACTIVE, EVENT_KEYGUARD_SHOWN, EVENT_DEVICE_SHUTDOWN -> {
+                    closeCurrent(ts)
+                    screenOn = false
+                }
+                EVENT_SCREEN_INTERACTIVE, EVENT_KEYGUARD_HIDDEN -> {
+                    screenOn = true
+                }
+            }
+        }
+
+        if (currentPkg != null && screenOn && isScreenInteractive) {
+            closeCurrent(nowMs)
+        }
+
+        val totalMs = durationsMs.values.sum()
+        val totalMinutes = totalMs / 60_000L
+        val shares = normalizeTopSegments(durationsMs.entries.map { it.key to it.value })
+        return ScreenTimeSummary(totalMinutes = totalMinutes, topShares = shares)
+    }
+
     @Suppress("DEPRECATION")
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
@@ -57,38 +153,51 @@ object ScreenTimeCalculator {
 
         val now = System.currentTimeMillis()
         val startOfDay = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val events = usm.queryEvents(startOfDay, now) ?: return ScreenTimeSummary(0L, emptyList())
+        val events = usm.queryEvents(startOfDay, now)
+        val records = ArrayList<UsageEventRecord>()
 
-        val activeStarts = HashMap<String, Long>()
-        val durationsMs = HashMap<String, Long>()
-        val event = UsageEvents.Event()
-
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    activeStarts[pkg] = event.timeStamp
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val started = activeStarts.remove(pkg)
-                    if (started != null && event.timeStamp > started) {
-                        durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + (event.timeStamp - started)
-                    }
-                }
-            }
-        }
-        // Include currently resumed foreground app up to now
-        for ((pkg, started) in activeStarts) {
-            if (now > started) {
-                durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + (now - started)
+        if (events != null) {
+            val ev = android.app.usage.UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                val pkg = ev.packageName ?: continue
+                records.add(
+                    UsageEventRecord(
+                        packageName = pkg,
+                        eventType = ev.eventType,
+                        timestampMs = ev.timeStamp,
+                        className = ev.className.orEmpty(),
+                    )
+                )
             }
         }
 
-        val totalMs = durationsMs.values.sum()
-        val totalMinutes = totalMs / 60_000L
-        val shares = normalizeTopSegments(durationsMs.entries.map { it.key to it.value })
-        return ScreenTimeSummary(totalMinutes = totalMinutes, topShares = shares)
+        if (records.any { it.eventType == EVENT_ACTIVITY_RESUMED }) {
+            val isInteractive = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+            return aggregateUsageEvents(
+                events = records,
+                startOfDayMs = startOfDay,
+                nowMs = now,
+                isScreenInteractive = isInteractive,
+            )
+        }
+
+        // Fallback when event buffer rolled over or no resumed events were captured
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now).orEmpty()
+        val perPkg = HashMap<String, Long>()
+        for (stat in stats) {
+            val pkg = stat.packageName ?: continue
+            if (pkg in DEFAULT_EXCLUDED_PACKAGES) continue
+            if (stat.lastTimeUsed < startOfDay || stat.firstTimeStamp < startOfDay - 3_600_000L) continue
+            val fgMs = stat.totalTimeInForeground
+            if (fgMs > 0L) {
+                perPkg[pkg] = maxOf(perPkg[pkg] ?: 0L, fgMs)
+            }
+        }
+        val totalMs = perPkg.values.sum()
+        return ScreenTimeSummary(
+            totalMinutes = totalMs / 60_000L,
+            topShares = normalizeTopSegments(perPkg.entries.map { it.key to it.value }),
+        )
     }
 }

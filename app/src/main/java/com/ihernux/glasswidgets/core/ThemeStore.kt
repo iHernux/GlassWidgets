@@ -17,6 +17,7 @@ object ThemeStore {
     private const val KEY_CORNER = "corner_dp"
     private const val KEY_FROSTED_BORDER = "frosted_border"
     private const val KEY_MONO_ALBUM = "monochrome_album_art"
+    private const val KEY_MEDIA_SOURCE_MODE = "media_source_mode"
     private const val KEY_C1_NAME = "contact1_name"
     private const val KEY_C1_PHONE = "contact1_phone"
     private const val KEY_C2_NAME = "contact2_name"
@@ -36,6 +37,9 @@ object ThemeStore {
             ),
             frostedBorder = prefs.getBoolean(KEY_FROSTED_BORDER, true),
             monochromeAlbumArt = prefs.getBoolean(KEY_MONO_ALBUM, true),
+            mediaSourceMode = ThemeConfig.normalizeMediaSourceMode(
+                prefs.getString(KEY_MEDIA_SOURCE_MODE, ThemeConfig.MEDIA_SOURCE_YT_MUSIC)
+            ),
             contact1Name = prefs.getString(KEY_C1_NAME, "") ?: "",
             contact1Phone = prefs.getString(KEY_C1_PHONE, "") ?: "",
             contact2Name = prefs.getString(KEY_C2_NAME, "") ?: "",
@@ -48,6 +52,7 @@ object ThemeStore {
             colorHex = ThemeConfig.normalizeHex(config.colorHex),
             opacityPercent = ThemeConfig.clampOpacity(config.opacityPercent),
             cornerRadiusDp = ThemeConfig.clampCornerDp(config.cornerRadiusDp),
+            mediaSourceMode = ThemeConfig.normalizeMediaSourceMode(config.mediaSourceMode),
         )
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_COLOR_HEX, normalized.colorHex)
@@ -55,6 +60,7 @@ object ThemeStore {
             .putInt(KEY_CORNER, normalized.cornerRadiusDp)
             .putBoolean(KEY_FROSTED_BORDER, normalized.frostedBorder)
             .putBoolean(KEY_MONO_ALBUM, normalized.monochromeAlbumArt)
+            .putString(KEY_MEDIA_SOURCE_MODE, normalized.mediaSourceMode)
             .putString(KEY_C1_NAME, normalized.contact1Name.trim())
             .putString(KEY_C1_PHONE, normalized.contact1Phone.trim())
             .putString(KEY_C2_NAME, normalized.contact2Name.trim())

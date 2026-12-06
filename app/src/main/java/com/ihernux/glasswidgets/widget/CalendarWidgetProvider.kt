@@ -2,6 +2,7 @@ package com.ihernux.glasswidgets.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Bundle
 import android.provider.CalendarContract
 import android.widget.RemoteViews
 import com.ihernux.glasswidgets.R
@@ -26,10 +28,51 @@ class CalendarWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val action = intent.action ?: return
+        if (action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
+            updateAll(context)
+        }
+    }
+
     companion object {
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        fun updateAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, CalendarWidgetProvider::class.java))
+            for (id in ids) {
+                updateWidget(context, mgr, id)
+            }
+        }
+
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            optionsOverride: Bundle? = null,
+        ) {
             val config = ThemeStore.load(context)
-            val card = WidgetSupport.renderCardBackground(context, manager, widgetId, 176, 176, config)
+            val card = WidgetSupport.renderCardBackground(
+                context = context,
+                manager = manager,
+                widgetId = widgetId,
+                defaultWidthDp = 176,
+                defaultHeightDp = 176,
+                config = config,
+                optionsOverride = optionsOverride,
+            )
             val combined = drawCalendarOverlay(card)
 
             val rv = RemoteViews(context.packageName, R.layout.widget_canvas_only)

@@ -1,10 +1,10 @@
 package com.ihernux.glasswidgets.widget
 
-import android.app.SearchManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.widget.RemoteViews
 import com.ihernux.glasswidgets.R
@@ -19,14 +19,36 @@ class SearchWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
+    }
+
     companion object {
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            optionsOverride: Bundle? = null,
+        ) {
             val config = ThemeStore.load(context)
             val rv = RemoteViews(context.packageName, R.layout.widget_search)
 
             // Pill corner radius clamped to half height naturally inside GlassBackgroundRenderer
             val pillConfig = config.copy(cornerRadiusDp = maxOf(config.cornerRadiusDp, 28))
-            val bg = WidgetSupport.renderCardBackground(context, manager, widgetId, 320, 56, pillConfig)
+            val bg = WidgetSupport.renderCardBackground(
+                context = context,
+                manager = manager,
+                widgetId = widgetId,
+                defaultWidthDp = 320,
+                defaultHeightDp = 56,
+                config = pillConfig,
+                optionsOverride = optionsOverride,
+            )
             rv.setImageViewBitmap(R.id.widget_bg, bg)
 
             val isTr = Locale.getDefault().language.equals("tr", ignoreCase = true)

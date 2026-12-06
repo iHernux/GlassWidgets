@@ -27,4 +27,13 @@ class ThemeConfigTest {
         assertEquals(8, ThemeConfig.clampCornerDp(2))
         assertEquals(36, ThemeConfig.clampCornerDp(64))
     }
+
+    @Test
+    fun normalizeMediaSourceMode_defaultsToYtMusicAndAcceptsValidModes() {
+        assertEquals(ThemeConfig.MEDIA_SOURCE_YT_MUSIC, ThemeConfig.normalizeMediaSourceMode(null))
+        assertEquals(ThemeConfig.MEDIA_SOURCE_YT_MUSIC, ThemeConfig.normalizeMediaSourceMode("unknown"))
+        assertEquals(ThemeConfig.MEDIA_SOURCE_YT_MUSIC, ThemeConfig.normalizeMediaSourceMode("yt_music"))
+        assertEquals(ThemeConfig.MEDIA_SOURCE_MUSIC_APPS, ThemeConfig.normalizeMediaSourceMode(" music_apps "))
+        assertEquals(ThemeConfig.MEDIA_SOURCE_ANY, ThemeConfig.normalizeMediaSourceMode("ANY"))
+    }
 }

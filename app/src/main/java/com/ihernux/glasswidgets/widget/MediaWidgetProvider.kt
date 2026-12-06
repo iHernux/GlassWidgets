@@ -11,20 +11,34 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.os.Bundle
 import android.provider.Settings
 import android.widget.RemoteViews
 import com.ihernux.glasswidgets.R
+import com.ihernux.glasswidgets.core.ThemeConfig
 import com.ihernux.glasswidgets.core.ThemeStore
 import com.ihernux.glasswidgets.media.GlassNotificationListener
+import com.ihernux.glasswidgets.media.MediaSessionFilter
 import com.ihernux.glasswidgets.media.MediaStateStore
+import com.ihernux.glasswidgets.ui.MainActivity
 import java.util.Locale
 
 class MediaWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        GlassNotificationListener.syncFromActiveSessions(context, refreshWidgets = false)
         for (id in appWidgetIds) {
             updateWidget(context, manager, id)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -48,10 +62,23 @@ class MediaWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        private fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            optionsOverride: Bundle? = null,
+        ) {
             val config = ThemeStore.load(context)
             val rv = RemoteViews(context.packageName, R.layout.widget_media)
-            val bg = WidgetSupport.renderCardBackground(context, manager, widgetId, 320, 74, config)
+            val bg = WidgetSupport.renderCardBackground(
+                context = context,
+                manager = manager,
+                widgetId = widgetId,
+                defaultWidthDp = 320,
+                defaultHeightDp = 74,
+                config = config,
+                optionsOverride = optionsOverride,
+            )
             rv.setImageViewBitmap(R.id.widget_bg, bg)
 
             val hasAccess = MediaStateStore.isNotificationAccessEnabled(context)
@@ -65,13 +92,15 @@ class MediaWidgetProvider : AppWidgetProvider() {
                 rv.setImageViewResource(R.id.btn_play_pause, R.drawable.ic_play)
                 val settingsIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                rv.setOnClickPendingIntent(
-                    R.id.widget_root,
-                    WidgetSupport.activityPendingIntent(context, 100 + widgetId, settingsIntent)
-                )
+                val settingsPi = WidgetSupport.activityPendingIntent(context, 100 + widgetId, settingsIntent)
+                rv.setOnClickPendingIntent(R.id.media_info_area, settingsPi)
+                rv.setOnClickPendingIntent(R.id.btn_prev, settingsPi)
+                rv.setOnClickPendingIntent(R.id.btn_play_pause, settingsPi)
+                rv.setOnClickPendingIntent(R.id.btn_next, settingsPi)
             } else {
-                val title = snap.title.ifBlank { "YouTube Music" }
-                val artist = snap.artist.ifBlank { if (isTr) "Çalmaya hazır" else "Ready to play" }
+                val (idleTitle, idleSubtitle) = idleLabels(config.mediaSourceMode, isTr)
+                val title = snap.title.ifBlank { idleTitle }
+                val artist = snap.artist.ifBlank { idleSubtitle }
                 rv.setTextViewText(R.id.media_title, title)
                 rv.setTextViewText(R.id.media_artist, artist)
 
@@ -84,34 +113,54 @@ class MediaWidgetProvider : AppWidgetProvider() {
 
                 rv.setImageViewResource(
                     R.id.btn_play_pause,
-                    if (snap.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                    if (snap.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
                 )
 
-                val targetPkg = snap.packageName.ifBlank { GlassNotificationListener.YT_MUSIC_PKG }
-                val launch = context.packageManager.getLaunchIntentForPackage(targetPkg)
-                    ?: context.packageManager.getLaunchIntentForPackage(GlassNotificationListener.YT_MUSIC_PKG)
-                    ?: Intent(context, com.ihernux.glasswidgets.ui.MainActivity::class.java)
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val launch = resolveLaunchIntent(context, snap.packageName, config.mediaSourceMode)
                 rv.setOnClickPendingIntent(
-                    R.id.widget_root,
-                    WidgetSupport.activityPendingIntent(context, 100 + widgetId, launch)
+                    R.id.media_info_area,
+                    WidgetSupport.activityPendingIntent(context, 100 + widgetId, launch),
+                )
+                rv.setOnClickPendingIntent(
+                    R.id.btn_prev,
+                    WidgetSupport.broadcastPendingIntent(context, 201, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_PREV),
+                )
+                rv.setOnClickPendingIntent(
+                    R.id.btn_play_pause,
+                    WidgetSupport.broadcastPendingIntent(context, 202, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_PLAY_PAUSE),
+                )
+                rv.setOnClickPendingIntent(
+                    R.id.btn_next,
+                    WidgetSupport.broadcastPendingIntent(context, 203, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_NEXT),
                 )
             }
 
-            rv.setOnClickPendingIntent(
-                R.id.btn_prev,
-                WidgetSupport.broadcastPendingIntent(context, 201, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_PREV)
-            )
-            rv.setOnClickPendingIntent(
-                R.id.btn_play_pause,
-                WidgetSupport.broadcastPendingIntent(context, 202, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_PLAY_PAUSE)
-            )
-            rv.setOnClickPendingIntent(
-                R.id.btn_next,
-                WidgetSupport.broadcastPendingIntent(context, 203, MediaWidgetProvider::class.java, GlassNotificationListener.ACTION_NEXT)
-            )
-
             manager.updateAppWidget(widgetId, rv)
+        }
+
+        private fun idleLabels(mode: String, isTr: Boolean): Pair<String, String> = when (mode) {
+            ThemeConfig.MEDIA_SOURCE_MUSIC_APPS -> {
+                if (isTr) "Müzik Çalar" to "Müzik bekleniyor" else "Music Player" to "Waiting for music"
+            }
+            ThemeConfig.MEDIA_SOURCE_ANY -> {
+                if (isTr) "Medya" to "Aktif oynatma yok" else "Media" to "Nothing playing"
+            }
+            else -> {
+                "YouTube Music" to if (isTr) "Çalmaya hazır" else "Ready to play"
+            }
+        }
+
+        private fun resolveLaunchIntent(context: Context, snapshotPkg: String, mode: String): Intent {
+            val pm = context.packageManager
+            val cleanPkg = snapshotPkg.trim()
+            val bySnapshot = if (cleanPkg.isNotEmpty()) pm.getLaunchIntentForPackage(cleanPkg) else null
+            val fallbackYtm = if (bySnapshot == null && (cleanPkg.isEmpty() || mode == ThemeConfig.MEDIA_SOURCE_YT_MUSIC)) {
+                pm.getLaunchIntentForPackage(MediaSessionFilter.YT_MUSIC_PKG)
+            } else {
+                null
+            }
+            val intent = bySnapshot ?: fallbackYtm ?: Intent(context, MainActivity::class.java)
+            return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
         private fun roundCorners(src: Bitmap, radius: Float): Bitmap {

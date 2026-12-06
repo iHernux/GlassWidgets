@@ -6,6 +6,7 @@ data class ThemeConfig(
     val cornerRadiusDp: Int = DEFAULT_CORNER_DP,
     val frostedBorder: Boolean = true,
     val monochromeAlbumArt: Boolean = true,
+    val mediaSourceMode: String = MEDIA_SOURCE_YT_MUSIC,
     val contact1Name: String = "",
     val contact1Phone: String = "",
     val contact2Name: String = "",
@@ -20,7 +21,17 @@ data class ThemeConfig(
         const val MIN_CORNER_DP = 8
         const val MAX_CORNER_DP = 36
 
+        const val MEDIA_SOURCE_YT_MUSIC = "YT_MUSIC"
+        const val MEDIA_SOURCE_MUSIC_APPS = "MUSIC_APPS"
+        const val MEDIA_SOURCE_ANY = "ANY"
+
         private const val DEFAULT_RGB = 0xCCCCCC
+
+        fun normalizeMediaSourceMode(raw: String?): String = when (raw?.trim()?.uppercase()) {
+            MEDIA_SOURCE_MUSIC_APPS -> MEDIA_SOURCE_MUSIC_APPS
+            MEDIA_SOURCE_ANY -> MEDIA_SOURCE_ANY
+            else -> MEDIA_SOURCE_YT_MUSIC
+        }
 
         fun clampOpacity(value: Int): Int = value.coerceIn(MIN_OPACITY, MAX_OPACITY)
 

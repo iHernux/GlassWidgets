@@ -11,7 +11,7 @@ class CalendarGridBuilderTest {
 
     @Test
     fun buildMonth_december2026StartsTuesdayAndHas42Cells() {
-        val grid = CalendarGridBuilder.buildMonth(2026, 12, todayDay = 6, locale = Locale("tr", "TR"))
+        val grid = CalendarGridBuilder.buildMonth(2026, 12, todayDay = 6, locale = Locale.forLanguageTag("tr-TR"))
         assertEquals("ARA", grid.monthLabel)
         assertEquals(42, grid.cells.size)
         // Dec 1, 2026 is Tuesday -> Monday (index 0) is null, Tuesday (index 1) is day 1
