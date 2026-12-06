@@ -12,23 +12,22 @@ Local-first frosted-glass and monochrome Android widget suite designed to match 
   <img src="docs/screenshots/theme-studio.png" alt="GlassWidgets Theme Studio" width="42%">
 </p>
 
-## Included Widgets (`v0.1.3`)
+## Included Widgets (`v0.1.4`)
 
 | Widget | Size | Capabilities |
 | :--- | :--- | :--- |
-| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), preserves last-played track metadata/art after player exit, wakes/resumes via `ACTION_MEDIA_BUTTON` when closed, and routes info taps cleanly separate from transport controls. (`updatePeriodMillis = 0`, zero periodic alarms.) |
+| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), preserves last-played track metadata/art after player exit, wakes/resumes via `ACTION_MEDIA_BUTTON` when closed, adds subtle legibility shadows, and separates info taps from transport controls. (`updatePeriodMillis = 0`.) |
 | **Glass Calendar** | `2×2` | Monochrome month grid (Monday-first) with localized headers, automatic date/timezone updates, responsive resizing, and system calendar launch on tap. |
 | **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` filtered to launchable apps (stopping on screen-off/keyguard), renders a concentric frosted pill with One UI-proportioned chunky contiguous monochrome donut & auto-fitted text, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
-| **Glass Direct Dial** | `2×1` | Dual circular frosted-glass contact buttons nested inside a slightly lighter frosted pill base, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` support. (`updatePeriodMillis = 0`.) |
+| **Glass Direct Dial** | `2×1` | Two brighter frosted `#CCCCCC` circular contact buttons (`+7%` opacity) inside a subtle translucent pill base (`>= 6%`), zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` support. (`updatePeriodMillis = 0`.) |
 | **Glass Search Bar** | `4×1` | Responsive translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. (`updatePeriodMillis = 0`.) |
 
 ## Shared Theme Engine
 
 Every widget draws from a single `ThemeConfig` stored locally in `SharedPreferences`:
 
-- **Base Hex Color** (defaults to `#CCCCCC` to blend seamlessly with translucent One UI folders)
-- **Opacity (`0%–45%`)** & **Corner Radius (`8–36 dp`)**
-- **Frosted Rim**, **Monochrome Album Art**, and **Media Widget Source** selector (`YT Music` / `Music Apps` / `Any Audio`)
+- **Base Hex Color** (defaults to `#CCCCCC`) & **Opacity (`0%–45%`, harmonized `9%` One UI preset)** matching Samsung app-drawer folders (`8.6%–11%`) and monochrome app icons (`~13.5%`)
+- **Corner Radius (`8–36 dp`, default `20 dp`)**, **Frosted Rim** (default borderless), **Monochrome Album Art**, and **Media Widget Source** selector (`YT Music` / `Music Apps` / `Any Audio`)
 - **One-tap Native Contacts Picker** for both Direct Dial slots without requesting `READ_CONTACTS`
 - **One-tap Apply to All Widgets** syncs active media sessions and broadcasts `APPWIDGET_UPDATE` across all 5 providers simultaneously
 

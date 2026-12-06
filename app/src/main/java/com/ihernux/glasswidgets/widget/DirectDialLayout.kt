@@ -1,5 +1,7 @@
 package com.ihernux.glasswidgets.widget
 
+import com.ihernux.glasswidgets.core.ThemeConfig
+
 data class DirectDialMetrics(
     val pillRadius: Float,
     val circleDiameter: Float,
@@ -10,6 +12,12 @@ data class DirectDialMetrics(
 )
 
 object DirectDialLayout {
+
+    fun resolveLayerOpacities(baseOpacityPercent: Int): Pair<Int, Int> {
+        val outer = baseOpacityPercent.coerceIn(6, 36)
+        val inner = (outer + 7).coerceIn(13, ThemeConfig.MAX_OPACITY)
+        return outer to inner
+    }
 
     fun compute(widthPx: Float, heightPx: Float): DirectDialMetrics {
         val w = widthPx.coerceAtLeast(80f)

@@ -238,7 +238,12 @@ private fun GlassWidgetsStudioScreen() {
             ) {
                 PresetChip("#CCCCCC", if (isTr) "Klasör" else "Folder", config.colorHex == "#CCCCCC") {
                     hexInput = "#CCCCCC"
-                    config = config.copy(colorHex = "#CCCCCC", opacityPercent = 12)
+                    config = config.copy(
+                        colorHex = "#CCCCCC",
+                        opacityPercent = 9,
+                        cornerRadiusDp = 20,
+                        frostedBorder = false,
+                    )
                 }
                 PresetChip("#FFFFFF", if (isTr) "Buz" else "Frost", config.colorHex == "#FFFFFF") {
                     hexInput = "#FFFFFF"

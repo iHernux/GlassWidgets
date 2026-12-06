@@ -35,7 +35,7 @@ object ThemeStore {
             cornerRadiusDp = ThemeConfig.clampCornerDp(
                 prefs.getInt(KEY_CORNER, ThemeConfig.DEFAULT_CORNER_DP)
             ),
-            frostedBorder = prefs.getBoolean(KEY_FROSTED_BORDER, true),
+            frostedBorder = prefs.getBoolean(KEY_FROSTED_BORDER, false),
             monochromeAlbumArt = prefs.getBoolean(KEY_MONO_ALBUM, true),
             mediaSourceMode = ThemeConfig.normalizeMediaSourceMode(
                 prefs.getString(KEY_MEDIA_SOURCE_MODE, ThemeConfig.MEDIA_SOURCE_YT_MUSIC)

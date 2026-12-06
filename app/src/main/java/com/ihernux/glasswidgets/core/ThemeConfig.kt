@@ -4,7 +4,7 @@ data class ThemeConfig(
     val colorHex: String = DEFAULT_COLOR_HEX,
     val opacityPercent: Int = DEFAULT_OPACITY_PERCENT,
     val cornerRadiusDp: Int = DEFAULT_CORNER_DP,
-    val frostedBorder: Boolean = true,
+    val frostedBorder: Boolean = false,
     val monochromeAlbumArt: Boolean = true,
     val mediaSourceMode: String = MEDIA_SOURCE_YT_MUSIC,
     val contact1Name: String = "",
@@ -14,8 +14,8 @@ data class ThemeConfig(
 ) {
     companion object {
         const val DEFAULT_COLOR_HEX = "#CCCCCC"
-        const val DEFAULT_OPACITY_PERCENT = 12
-        const val DEFAULT_CORNER_DP = 24
+        const val DEFAULT_OPACITY_PERCENT = 9
+        const val DEFAULT_CORNER_DP = 20
         const val MIN_OPACITY = 0
         const val MAX_OPACITY = 45
         const val MIN_CORNER_DP = 8

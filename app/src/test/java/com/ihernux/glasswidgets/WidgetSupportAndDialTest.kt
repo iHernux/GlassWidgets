@@ -25,6 +25,17 @@ class WidgetSupportAndDialTest {
     }
 
     @Test
+    fun directDialLayout_keepsOuterPillVisibleAndInnerCirclesBrighter() {
+        for (input in listOf(0, 6, 9, 12, 36, 45)) {
+            val (outer, inner) = DirectDialLayout.resolveLayerOpacities(input)
+            assertTrue("Expected visible outer pill for input=$input", outer >= 6)
+            assertTrue("Expected inner circles brighter than outer pill for input=$input", inner > outer)
+        }
+        assertEquals(6 to 13, DirectDialLayout.resolveLayerOpacities(6))
+        assertEquals(9 to 16, DirectDialLayout.resolveLayerOpacities(9))
+    }
+
+    @Test
     fun resolveWidgetDp_respectsOrientationDimensions() {
         val portrait = WidgetSupport.resolveWidgetDp(
             isLandscape = false,

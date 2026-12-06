@@ -84,10 +84,9 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
             val canvas = Canvas(bmp)
             val m = DirectDialLayout.compute(w.toFloat(), h.toFloat())
 
-            // Outer pill base slightly lighter than the two inner circles
-            val baseOpacity = (config.opacityPercent + 10).coerceIn(14, ThemeConfig.MAX_OPACITY)
-            val baseConfig = config.copy(opacityPercent = baseOpacity)
-            val innerOpacity = (config.opacityPercent - 2).coerceIn(5, (baseOpacity - 8).coerceAtLeast(4))
+            // Subtle translucent pill base + brighter frosted circular contact buttons matching app icons
+            val (outerOpacity, innerOpacity) = DirectDialLayout.resolveLayerOpacities(config.opacityPercent)
+            val baseConfig = config.copy(opacityPercent = outerOpacity)
             val innerConfig = config.copy(opacityPercent = innerOpacity)
 
             val pillRect = RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f)
@@ -96,12 +95,12 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
                 rect = pillRect,
                 cornerRadiusPx = m.pillRadius,
                 config = baseConfig,
-                topAlphaFactor = 1.14f,
-                bottomAlphaFactor = 0.88f,
-                minAlpha = 34,
+                topAlphaFactor = 1.10f,
+                bottomAlphaFactor = 0.90f,
+                minAlpha = 15,
             )
 
-            // Carve out circle interiors cleanly so inner circles stay deeper than outer pill base
+            // Carve out circle interiors cleanly so inner circles stay distinct without double-alpha stacking
             val carvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
@@ -149,9 +148,9 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
                 rect = circleRect,
                 cornerRadiusPx = radius,
                 config = innerConfig,
-                topAlphaFactor = 1.15f,
-                bottomAlphaFactor = 0.85f,
-                minAlpha = 18,
+                topAlphaFactor = 1.16f,
+                bottomAlphaFactor = 0.86f,
+                minAlpha = 33,
             )
 
             val configured = DirectDialFormatter.sanitizePhone(rawPhone).isNotEmpty()
