@@ -1,13 +1,28 @@
 package com.ihernux.glasswidgets
 
 import com.ihernux.glasswidgets.widget.DirectDialFormatter
+import com.ihernux.glasswidgets.widget.DirectDialLayout
 import com.ihernux.glasswidgets.widget.WidgetSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
 class WidgetSupportAndDialTest {
+
+    @Test
+    fun directDialLayout_placesTwoConcentricNonOverlappingCirclesInsidePill() {
+        val sizes = listOf(440f to 219f, 690f to 219f, 940f to 219f, 440f to 498f)
+        for ((w, h) in sizes) {
+            val m = DirectDialLayout.compute(w, h)
+            assertTrue("Left circle out of bounds for ${w}x${h}", m.cx1 - m.circleRadius >= 0f)
+            assertTrue("Right circle out of bounds for ${w}x${h}", m.cx2 + m.circleRadius <= w)
+            assertTrue("Vertical top out of bounds for ${w}x${h}", m.cy - m.circleRadius >= 0f)
+            assertTrue("Vertical bottom out of bounds for ${w}x${h}", m.cy + m.circleRadius <= h)
+            assertTrue("Circles overlap for ${w}x${h}", m.cx1 + m.circleRadius < m.cx2 - m.circleRadius)
+        }
+    }
 
     @Test
     fun resolveWidgetDp_respectsOrientationDimensions() {

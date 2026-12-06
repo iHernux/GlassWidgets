@@ -3,6 +3,8 @@ package com.ihernux.glasswidgets.screentime
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
@@ -33,6 +35,13 @@ object ScreenTimeCalculator {
     const val EVENT_DEVICE_SHUTDOWN = 26
 
     private const val MAX_SINGLE_SEGMENT_MS = 4L * 3_600_000L
+    private const val LAUNCHABLE_CACHE_TTL_MS = 10L * 60_000L
+
+    @Volatile
+    private var cachedLaunchable: Set<String> = emptySet()
+
+    @Volatile
+    private var cachedAtMs: Long = 0L
 
     val DEFAULT_EXCLUDED_PACKAGES: Set<String> = setOf(
         "com.sec.android.app.launcher",
@@ -44,6 +53,12 @@ object ScreenTimeCalculator {
         "com.android.permissioncontroller",
         "com.samsung.android.permissioncontroller",
         "com.samsung.android.incallui",
+        "com.samsung.android.forest",
+        "com.google.android.apps.wellbeing",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.samsung.android.app.cocktailbarservice",
+        "com.samsung.android.app.telephonyui",
     )
 
     fun formatDuration(totalMinutes: Long, isTurkish: Boolean = Locale.getDefault().language == "tr"): String {
@@ -74,10 +89,14 @@ object ScreenTimeCalculator {
         nowMs: Long,
         isScreenInteractive: Boolean = true,
         excludedPackages: Set<String> = DEFAULT_EXCLUDED_PACKAGES,
+        allowedPackages: Set<String>? = null,
     ): ScreenTimeSummary {
         if (events.isEmpty() || nowMs <= startOfDayMs) {
             return ScreenTimeSummary(0L, emptyList())
         }
+
+        fun isCountable(pkg: String): Boolean =
+            pkg.isNotBlank() && pkg !in excludedPackages && (allowedPackages == null || pkg in allowedPackages)
 
         val sorted = events.sortedBy { it.timestampMs }
         val durationsMs = HashMap<String, Long>()
@@ -85,10 +104,11 @@ object ScreenTimeCalculator {
         var currentClass = ""
         var currentStartMs = startOfDayMs
         var screenOn = true
+        var keyguardLocked = false
 
         fun closeCurrent(endMs: Long) {
             val pkg = currentPkg ?: return
-            if (screenOn && pkg !in excludedPackages && endMs > currentStartMs) {
+            if (screenOn && !keyguardLocked && isCountable(pkg) && endMs > currentStartMs) {
                 val delta = (endMs - currentStartMs).coerceAtMost(MAX_SINGLE_SEGMENT_MS)
                 durationsMs[pkg] = (durationsMs[pkg] ?: 0L) + delta
             }
@@ -100,13 +120,20 @@ object ScreenTimeCalculator {
             val ts = ev.timestampMs.coerceIn(startOfDayMs, nowMs)
             when (ev.eventType) {
                 EVENT_ACTIVITY_RESUMED -> {
-                    screenOn = true
-                    if (ev.packageName.isBlank()) continue
-                    if (currentPkg == ev.packageName) {
+                    val pkg = ev.packageName
+                    if (!screenOn || pkg.isBlank()) continue
+                    if (!isCountable(pkg)) {
+                        closeCurrent(ts)
+                        continue
+                    }
+                    if (keyguardLocked) {
+                        keyguardLocked = false
+                    }
+                    if (currentPkg == pkg) {
                         currentClass = ev.className
                     } else {
                         closeCurrent(ts)
-                        currentPkg = ev.packageName
+                        currentPkg = pkg
                         currentClass = ev.className
                         currentStartMs = ts
                     }
@@ -118,17 +145,25 @@ object ScreenTimeCalculator {
                         closeCurrent(ts)
                     }
                 }
-                EVENT_SCREEN_NON_INTERACTIVE, EVENT_KEYGUARD_SHOWN, EVENT_DEVICE_SHUTDOWN -> {
+                EVENT_SCREEN_NON_INTERACTIVE, EVENT_DEVICE_SHUTDOWN -> {
                     closeCurrent(ts)
                     screenOn = false
                 }
-                EVENT_SCREEN_INTERACTIVE, EVENT_KEYGUARD_HIDDEN -> {
+                EVENT_KEYGUARD_SHOWN -> {
+                    closeCurrent(ts)
+                    keyguardLocked = true
+                }
+                EVENT_SCREEN_INTERACTIVE -> {
                     screenOn = true
+                }
+                EVENT_KEYGUARD_HIDDEN -> {
+                    screenOn = true
+                    keyguardLocked = false
                 }
             }
         }
 
-        if (currentPkg != null && screenOn && isScreenInteractive) {
+        if (currentPkg != null && screenOn && !keyguardLocked && isScreenInteractive) {
             closeCurrent(nowMs)
         }
 
@@ -149,6 +184,39 @@ object ScreenTimeCalculator {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
+    fun resolveLaunchablePackages(context: Context): Set<String> {
+        val now = System.currentTimeMillis()
+        val cached = cachedLaunchable
+        if (cached.isNotEmpty() && now - cachedAtMs < LAUNCHABLE_CACHE_TTL_MS) {
+            return cached
+        }
+        val pm = context.packageManager
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val launchers = queryPackagesForIntent(pm, launchIntent)
+        val homes = queryPackagesForIntent(pm, homeIntent)
+        val filtered = (launchers - homes - DEFAULT_EXCLUDED_PACKAGES)
+        if (filtered.isNotEmpty()) {
+            cachedLaunchable = filtered
+            cachedAtMs = now
+        }
+        return filtered
+    }
+
+    private fun queryPackagesForIntent(pm: PackageManager, intent: Intent): Set<String> {
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+        val pkgs = HashSet<String>(resolved.size)
+        for (ri in resolved) {
+            ri.activityInfo?.packageName?.takeIf { it.isNotBlank() }?.let { pkgs.add(it) }
+        }
+        return pkgs
+    }
+
     fun queryTodayScreenTime(context: Context): ScreenTimeSummary {
         if (!hasUsageAccess(context)) return ScreenTimeSummary(0L, emptyList())
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
@@ -156,6 +224,7 @@ object ScreenTimeCalculator {
 
         val now = System.currentTimeMillis()
         val startOfDay = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val allowed = resolveLaunchablePackages(context).takeIf { it.isNotEmpty() }
         val events = usm.queryEvents(startOfDay, now)
         val records = ArrayList<UsageEventRecord>()
 
@@ -182,6 +251,7 @@ object ScreenTimeCalculator {
                 startOfDayMs = startOfDay,
                 nowMs = now,
                 isScreenInteractive = isInteractive,
+                allowedPackages = allowed,
             )
         }
 
@@ -191,6 +261,7 @@ object ScreenTimeCalculator {
         for (stat in stats) {
             val pkg = stat.packageName ?: continue
             if (pkg in DEFAULT_EXCLUDED_PACKAGES) continue
+            if (allowed != null && pkg !in allowed) continue
             if (stat.lastTimeUsed < startOfDay || stat.firstTimeStamp < startOfDay - 3_600_000L) continue
             val fgMs = stat.totalTimeInForeground
             if (fgMs > 0L) {

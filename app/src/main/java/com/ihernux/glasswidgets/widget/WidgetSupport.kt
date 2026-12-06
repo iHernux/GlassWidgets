@@ -2,6 +2,7 @@ package com.ihernux.glasswidgets.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -14,6 +15,11 @@ import com.ihernux.glasswidgets.core.GlassBackgroundRenderer
 import com.ihernux.glasswidgets.core.ThemeConfig
 
 object WidgetSupport {
+
+    fun hasWidgets(context: Context, providerClass: Class<*>): Boolean {
+        val mgr = AppWidgetManager.getInstance(context)
+        return mgr.getAppWidgetIds(ComponentName(context, providerClass)).isNotEmpty()
+    }
 
     fun resolveWidgetDp(
         isLandscape: Boolean,

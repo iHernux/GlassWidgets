@@ -26,6 +26,7 @@ object MediaStateStore {
     private const val KEY_PKG = "pkg"
     private const val KEY_PLAYING = "playing"
     private const val KEY_HAS_ART = "has_art"
+    private const val KEY_MONO_ART = "mono_art"
     private const val ART_FILE = "media_art_cache.png"
 
     fun isNotificationAccessEnabled(context: Context): Boolean {
@@ -55,8 +56,23 @@ object MediaStateStore {
         artBitmap: Bitmap?,
         monochromeArt: Boolean,
     ) {
-        var hasArt = false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val file = artFile(context)
+        val existingHasArt = prefs.getBoolean(KEY_HAS_ART, false) && file.exists()
+        val sameMeta = prefs.getString(KEY_TITLE, "") == title &&
+            prefs.getString(KEY_ARTIST, "") == artist &&
+            prefs.getString(KEY_PKG, "") == packageName &&
+            prefs.getBoolean(KEY_MONO_ART, true) == monochromeArt &&
+            (artBitmap != null) == existingHasArt
+
+        if (sameMeta) {
+            if (prefs.getBoolean(KEY_PLAYING, false) != isPlaying) {
+                prefs.edit().putBoolean(KEY_PLAYING, isPlaying).apply()
+            }
+            return
+        }
+
+        var hasArt = false
         if (artBitmap != null) {
             val processed = toSquareArt(artBitmap, monochromeArt)
             FileOutputStream(file).use { out ->
@@ -67,12 +83,13 @@ object MediaStateStore {
             file.delete()
         }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        prefs.edit()
             .putString(KEY_TITLE, title)
             .putString(KEY_ARTIST, artist)
             .putString(KEY_PKG, packageName)
             .putBoolean(KEY_PLAYING, isPlaying)
             .putBoolean(KEY_HAS_ART, hasArt)
+            .putBoolean(KEY_MONO_ART, monochromeArt)
             .apply()
     }
 

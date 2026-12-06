@@ -12,15 +12,15 @@ Local-first frosted-glass and monochrome Android widget suite designed to match 
   <img src="docs/screenshots/theme-studio.png" alt="GlassWidgets Theme Studio" width="42%">
 </p>
 
-## Included Widgets (`v0.1.2`)
+## Included Widgets (`v0.1.3`)
 
 | Widget | Size | Capabilities |
 | :--- | :--- | :--- |
-| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), preserves last-played track metadata/art after player exit, wakes/resumes via `ACTION_MEDIA_BUTTON` when closed, and routes info taps cleanly separate from transport controls. |
+| **Glass Media Player** | `4×1` | Syncs via `NotificationListenerService` with selectable source filtering (**YT Music**, **Music Apps**, or **Any Audio**), preserves last-played track metadata/art after player exit, wakes/resumes via `ACTION_MEDIA_BUTTON` when closed, and routes info taps cleanly separate from transport controls. (`updatePeriodMillis = 0`, zero periodic alarms.) |
 | **Glass Calendar** | `2×2` | Monochrome month grid (Monday-first) with localized headers, automatic date/timezone updates, responsive resizing, and system calendar launch on tap. |
-| **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` (pausing on screen-off/lock and excluding launchers), renders a concentric frosted pill with One UI-proportioned chunky contiguous monochrome donut & auto-fitted text, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
-| **Glass Direct Dial** | `2×1` | Dual circular frosted-glass contact capsules (`#CCCCCC` gradient) with auto-fitted names, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` support. |
-| **Glass Search Bar** | `4×1` | Responsive translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. |
+| **Glass Screen Time** | `2×1` | Aggregates today's foreground usage via `UsageStatsManager` filtered to launchable apps (stopping on screen-off/keyguard), renders a concentric frosted pill with One UI-proportioned chunky contiguous monochrome donut & auto-fitted text, refreshes on unlock or donut tap, and opens Digital Wellbeing on the left half. |
+| **Glass Direct Dial** | `2×1` | Dual circular frosted-glass contact buttons nested inside a slightly lighter frosted pill base, zero-permission native Contacts picker (`ACTION_PICK`), inline edit/clear controls, and `ACTION_CALL` / `ACTION_DIAL` support. (`updatePeriodMillis = 0`.) |
+| **Glass Search Bar** | `4×1` | Responsive translucent pill bar with monochrome `G`, voice search trigger, and Google Lens / visual search shortcut. (`updatePeriodMillis = 0`.) |
 
 ## Shared Theme Engine
 

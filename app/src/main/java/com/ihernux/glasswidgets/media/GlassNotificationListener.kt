@@ -21,7 +21,9 @@ import com.ihernux.glasswidgets.core.ThemeStore
 import com.ihernux.glasswidgets.widget.CalendarWidgetProvider
 import com.ihernux.glasswidgets.widget.MediaWidgetProvider
 import com.ihernux.glasswidgets.widget.ScreenTimeWidgetProvider
+import com.ihernux.glasswidgets.widget.WidgetSupport
 import java.lang.ref.WeakReference
+import java.time.LocalDate
 
 class GlassNotificationListener : NotificationListenerService() {
 
@@ -29,6 +31,7 @@ class GlassNotificationListener : NotificationListenerService() {
     private var activeController: MediaController? = null
     private var receiverRegistered = false
     private var lastUnlockRefreshMs = 0L
+    private var lastCalendarDate: LocalDate? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         bindBestController(controllers, refreshWidgets = true)
@@ -48,17 +51,30 @@ class GlassNotificationListener : NotificationListenerService() {
         override fun onReceive(context: Context, intent: Intent) {
             val action = intent.action ?: return
             val now = System.currentTimeMillis()
+            val today = LocalDate.now()
             when (action) {
                 Intent.ACTION_USER_PRESENT -> {
-                    if (now - lastUnlockRefreshMs >= 90_000L) {
+                    if (today != lastCalendarDate) {
+                        lastCalendarDate = today
+                        if (WidgetSupport.hasWidgets(this@GlassNotificationListener, CalendarWidgetProvider::class.java)) {
+                            CalendarWidgetProvider.updateAll(this@GlassNotificationListener)
+                        }
+                    }
+                    if (now - lastUnlockRefreshMs >= 180_000L) {
                         lastUnlockRefreshMs = now
-                        ScreenTimeWidgetProvider.updateAll(this@GlassNotificationListener)
-                        CalendarWidgetProvider.updateAll(this@GlassNotificationListener)
+                        if (WidgetSupport.hasWidgets(this@GlassNotificationListener, ScreenTimeWidgetProvider::class.java)) {
+                            ScreenTimeWidgetProvider.updateAll(this@GlassNotificationListener)
+                        }
                     }
                 }
                 Intent.ACTION_DATE_CHANGED -> {
-                    ScreenTimeWidgetProvider.updateAll(this@GlassNotificationListener)
-                    CalendarWidgetProvider.updateAll(this@GlassNotificationListener)
+                    lastCalendarDate = today
+                    if (WidgetSupport.hasWidgets(this@GlassNotificationListener, ScreenTimeWidgetProvider::class.java)) {
+                        ScreenTimeWidgetProvider.updateAll(this@GlassNotificationListener)
+                    }
+                    if (WidgetSupport.hasWidgets(this@GlassNotificationListener, CalendarWidgetProvider::class.java)) {
+                        CalendarWidgetProvider.updateAll(this@GlassNotificationListener)
+                    }
                 }
             }
         }

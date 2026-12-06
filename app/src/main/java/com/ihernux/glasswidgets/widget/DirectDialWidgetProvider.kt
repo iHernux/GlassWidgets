@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
@@ -59,16 +61,10 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
                 defaultHeightDp = 86,
                 optionsOverride = optionsOverride,
             )
-            val gapPx = GlassBackgroundRenderer.dpToPx(context, 8f)
-            val slotW = ((wPx - gapPx) / 2).coerceAtLeast(60)
-            val slotH = hPx.coerceAtLeast(60)
 
-            val bmp1 = renderSlotBitmap(slotW, slotH, config, config.contact1Name, config.contact1Phone, isTr)
-            val bmp2 = renderSlotBitmap(slotW, slotH, config, config.contact2Name, config.contact2Phone, isTr)
-
+            val bitmap = renderDualDialBitmap(wPx, hPx, config, isTr)
             val rv = RemoteViews(context.packageName, R.layout.widget_direct_dial)
-            rv.setImageViewBitmap(R.id.dial_slot_1, bmp1)
-            rv.setImageViewBitmap(R.id.dial_slot_2, bmp2)
+            rv.setImageViewBitmap(R.id.dial_canvas, bitmap)
 
             bindSlotIntent(context, rv, widgetId * 10 + 1, R.id.dial_slot_1, config.contact1Phone)
             bindSlotIntent(context, rv, widgetId * 10 + 2, R.id.dial_slot_2, config.contact2Phone)
@@ -76,69 +72,108 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(widgetId, rv)
         }
 
-        private fun renderSlotBitmap(
-            slotW: Int,
-            slotH: Int,
+        private fun renderDualDialBitmap(
+            widthPx: Int,
+            heightPx: Int,
             config: ThemeConfig,
+            isTr: Boolean,
+        ): Bitmap {
+            val w = widthPx.coerceAtLeast(80)
+            val h = heightPx.coerceAtLeast(48)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val m = DirectDialLayout.compute(w.toFloat(), h.toFloat())
+
+            // Outer pill base slightly lighter than the two inner circles
+            val baseOpacity = (config.opacityPercent + 10).coerceIn(14, ThemeConfig.MAX_OPACITY)
+            val baseConfig = config.copy(opacityPercent = baseOpacity)
+            val innerOpacity = (config.opacityPercent - 2).coerceIn(5, (baseOpacity - 8).coerceAtLeast(4))
+            val innerConfig = config.copy(opacityPercent = innerOpacity)
+
+            val pillRect = RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f)
+            GlassBackgroundRenderer.drawFrostedShape(
+                canvas = canvas,
+                rect = pillRect,
+                cornerRadiusPx = m.pillRadius,
+                config = baseConfig,
+                topAlphaFactor = 1.14f,
+                bottomAlphaFactor = 0.88f,
+                minAlpha = 34,
+            )
+
+            // Carve out circle interiors cleanly so inner circles stay deeper than outer pill base
+            val carvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            }
+            canvas.drawCircle(m.cx1, m.cy, m.circleRadius, carvePaint)
+            canvas.drawCircle(m.cx2, m.cy, m.circleRadius, carvePaint)
+
+            drawDialCircleSlot(
+                canvas = canvas,
+                cx = m.cx1,
+                cy = m.cy,
+                radius = m.circleRadius,
+                innerConfig = innerConfig,
+                rawName = config.contact1Name,
+                rawPhone = config.contact1Phone,
+                isTr = isTr,
+            )
+            drawDialCircleSlot(
+                canvas = canvas,
+                cx = m.cx2,
+                cy = m.cy,
+                radius = m.circleRadius,
+                innerConfig = innerConfig,
+                rawName = config.contact2Name,
+                rawPhone = config.contact2Phone,
+                isTr = isTr,
+            )
+
+            return bmp
+        }
+
+        private fun drawDialCircleSlot(
+            canvas: Canvas,
+            cx: Float,
+            cy: Float,
+            radius: Float,
+            innerConfig: ThemeConfig,
             rawName: String,
             rawPhone: String,
             isTr: Boolean,
-        ): Bitmap {
-            val bmp = Bitmap.createBitmap(slotW, slotH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            val w = slotW.toFloat()
-            val h = slotH.toFloat()
-            val minDim = minOf(w, h)
-
-            val isCircle = w <= h * 1.25f
-            val shapeRect: RectF
-            val radiusPx: Float
-            if (isCircle) {
-                val diameter = minDim * 0.92f
-                radiusPx = diameter * 0.5f
-                val left = (w - diameter) * 0.5f
-                val top = (h - diameter) * 0.5f
-                shapeRect = RectF(left, top, left + diameter, top + diameter)
-            } else {
-                shapeRect = RectF(4f, 4f, w - 4f, h - 4f)
-                radiusPx = minOf(shapeRect.width(), shapeRect.height()) * 0.5f
-            }
-
+        ) {
+            val circleRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
             GlassBackgroundRenderer.drawFrostedShape(
                 canvas = canvas,
-                rect = shapeRect,
-                cornerRadiusPx = radiusPx,
-                config = config,
-                topAlphaFactor = 1.22f,
+                rect = circleRect,
+                cornerRadiusPx = radius,
+                config = innerConfig,
+                topAlphaFactor = 1.15f,
                 bottomAlphaFactor = 0.85f,
-                minAlpha = 26,
+                minAlpha = 18,
             )
 
-            val cx = shapeRect.centerX()
-            val cy = shapeRect.centerY()
             val configured = DirectDialFormatter.sanitizePhone(rawPhone).isNotEmpty()
+            val diameter = radius * 2f
 
             if (!configured) {
                 val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    strokeWidth = maxOf(2.5f, minDim * 0.022f)
+                    strokeWidth = maxOf(2.5f, diameter * 0.024f)
                     strokeCap = Paint.Cap.ROUND
-                    color = Color.argb(185, 255, 255, 255)
+                    color = Color.argb(190, 255, 255, 255)
                 }
-                val arm = minDim * 0.13f
+                val arm = diameter * 0.14f
                 canvas.drawLine(cx - arm, cy, cx + arm, cy, crossPaint)
                 canvas.drawLine(cx, cy - arm, cx, cy + arm, crossPaint)
-                return bmp
+                return
             }
 
             val label = DirectDialFormatter.displayLabel(rawName, rawPhone, isTr)
-            val maxTextW = if (isCircle) {
-                (shapeRect.width() * 0.78f).coerceAtLeast(24f)
-            } else {
-                (shapeRect.width() * 0.82f).coerceAtLeast(24f)
-            }
-            val maxFont = (minDim * 0.24f).coerceIn(14f, 56f)
-            val minFont = (minDim * 0.145f).coerceIn(11f, maxFont)
+            val maxTextW = (diameter * 0.80f).coerceAtLeast(24f)
+            val maxFont = (diameter * 0.25f).coerceIn(14f, 52f)
+            val minFont = (diameter * 0.15f).coerceIn(11f, maxFont)
 
             val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -182,8 +217,6 @@ class DirectDialWidgetProvider : AppWidgetProvider() {
                 val baseY = cy - (namePaint.descent() + namePaint.ascent()) * 0.5f
                 canvas.drawText(fitted, cx, baseY, namePaint)
             }
-
-            return bmp
         }
 
         private fun findMiddleSpace(text: String): Int {

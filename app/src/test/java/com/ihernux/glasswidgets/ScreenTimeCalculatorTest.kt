@@ -99,6 +99,34 @@ class ScreenTimeCalculatorTest {
     }
 
     @Test
+    fun aggregateUsageEvents_enforcesAllowedPackagesAndIgnoresResumesWhileScreenOff() {
+        val t0 = 1_700_000_000_000L
+        val m = 60_000L
+        val events = listOf(
+            // 10m in allowed app, then non-launchable overlay closes it
+            UsageEventRecord("com.google.android.apps.youtube.music", ScreenTimeCalculator.EVENT_ACTIVITY_RESUMED, t0),
+            UsageEventRecord("com.samsung.android.overlay", ScreenTimeCalculator.EVENT_ACTIVITY_RESUMED, t0 + 10 * m),
+            UsageEventRecord("com.samsung.android.overlay", ScreenTimeCalculator.EVENT_ACTIVITY_PAUSED, t0 + 15 * m),
+            // Screen goes off, then a spurious wakeup resumes Chrome without SCREEN_INTERACTIVE -> ignored!
+            UsageEventRecord("android", ScreenTimeCalculator.EVENT_SCREEN_NON_INTERACTIVE, t0 + 20 * m),
+            UsageEventRecord("com.android.chrome", ScreenTimeCalculator.EVENT_ACTIVITY_RESUMED, t0 + 25 * m),
+            // Screen turns on and Chrome opens cleanly for 12m
+            UsageEventRecord("android", ScreenTimeCalculator.EVENT_SCREEN_INTERACTIVE, t0 + 50 * m),
+            UsageEventRecord("com.android.chrome", ScreenTimeCalculator.EVENT_ACTIVITY_RESUMED, t0 + 51 * m),
+            UsageEventRecord("com.android.chrome", ScreenTimeCalculator.EVENT_ACTIVITY_PAUSED, t0 + 63 * m),
+        )
+        val summary = ScreenTimeCalculator.aggregateUsageEvents(
+            events = events,
+            startOfDayMs = t0,
+            nowMs = t0 + 70 * m,
+            isScreenInteractive = false,
+            allowedPackages = setOf("com.google.android.apps.youtube.music", "com.android.chrome"),
+        )
+        assertEquals(22L, summary.totalMinutes)
+        assertEquals(2, summary.topShares.size)
+    }
+
+    @Test
     fun screenTimeLayout_preventsTextDonutOverlapAndScalesChunkyStrokeAcrossSizes() {
         val pillSizes = listOf(320f to 160f, 440f to 219f, 600f to 180f)
         for ((w, h) in pillSizes) {
