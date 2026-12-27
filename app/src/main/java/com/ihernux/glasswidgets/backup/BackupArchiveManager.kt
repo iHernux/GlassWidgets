@@ -24,7 +24,6 @@ data class BackupManifest(
     val deviceModel: String,
     val hasHomeWallpaper: Boolean,
     val hasLockWallpaper: Boolean,
-    val hasLockReference: Boolean,
     val hasDevProfile: Boolean,
 ) {
     fun toJsonString(): String = SimpleJson.encodeObject(
@@ -35,13 +34,12 @@ data class BackupManifest(
             "deviceModel" to deviceModel,
             "hasHomeWallpaper" to hasHomeWallpaper,
             "hasLockWallpaper" to hasLockWallpaper,
-            "hasLockReference" to hasLockReference,
             "hasDevProfile" to hasDevProfile,
         )
     )
 
     companion object {
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
 
         fun fromJsonString(raw: String): BackupManifest? {
             val map = SimpleJson.parseObject(raw) ?: return null
@@ -53,7 +51,6 @@ data class BackupManifest(
                 deviceModel = map["deviceModel"] as? String ?: "",
                 hasHomeWallpaper = map["hasHomeWallpaper"] as? Boolean ?: false,
                 hasLockWallpaper = map["hasLockWallpaper"] as? Boolean ?: false,
-                hasLockReference = map["hasLockReference"] as? Boolean ?: false,
                 hasDevProfile = map["hasDevProfile"] as? Boolean ?: false,
             )
         }
@@ -66,7 +63,15 @@ data class BackupPayload(
     val devSettings: DevSettingsSnapshot? = null,
     val homeWallpaper: ByteArray? = null,
     val lockWallpaper: ByteArray? = null,
-    val lockReference: ByteArray? = null,
+)
+
+data class ExportResult(
+    val success: Boolean,
+    val devSettingsCount: Int = 0,
+    val homeCapturedLive: Boolean = false,
+    val lockCapturedLive: Boolean = false,
+    val hasHomeWallpaper: Boolean = false,
+    val hasLockWallpaper: Boolean = false,
 )
 
 data class RestoreSummary(
@@ -133,7 +138,6 @@ object BackupArchiveManager {
             }
             payload.homeWallpaper?.let { putBytes(WallpaperSlot.HOME.archivePath, it) }
             payload.lockWallpaper?.let { putBytes(WallpaperSlot.LOCK.archivePath, it) }
-            payload.lockReference?.let { putBytes(WallpaperSlot.LOCK_REFERENCE.archivePath, it) }
         }
     }
 
@@ -143,7 +147,6 @@ object BackupArchiveManager {
         var devRaw: String? = null
         var homeWp: ByteArray? = null
         var lockWp: ByteArray? = null
-        var lockRef: ByteArray? = null
 
         ZipInputStream(input).use { zis ->
             while (true) {
@@ -159,7 +162,7 @@ object BackupArchiveManager {
                     ENTRY_DEV_SETTINGS -> devRaw = bytes.toString(Charsets.UTF_8)
                     WallpaperSlot.HOME.archivePath -> homeWp = bytes
                     WallpaperSlot.LOCK.archivePath -> lockWp = bytes
-                    WallpaperSlot.LOCK_REFERENCE.archivePath -> lockRef = bytes
+                    // Legacy wallpapers/lock_ref.png entries are ignored cleanly.
                 }
                 zis.closeEntry()
             }
@@ -173,7 +176,6 @@ object BackupArchiveManager {
             deviceModel = "",
             hasHomeWallpaper = homeWp != null,
             hasLockWallpaper = lockWp != null,
-            hasLockReference = lockRef != null,
             hasDevProfile = dev != null,
         )
         return BackupPayload(
@@ -182,7 +184,6 @@ object BackupArchiveManager {
             devSettings = dev,
             homeWallpaper = homeWp,
             lockWallpaper = lockWp,
-            lockReference = lockRef,
         )
     }
 
@@ -202,14 +203,34 @@ object BackupArchiveManager {
         return out.toByteArray()
     }
 
-    fun buildPayload(context: Context): BackupPayload {
+    private fun buildPayloadWithCapture(
+        context: Context,
+        captureLive: Boolean,
+    ): Pair<BackupPayload, WallpaperCaptureResult> {
+        val wpCapture = if (captureLive) {
+            WallpaperBackupManager.captureAllFromSystem(context)
+        } else {
+            WallpaperCaptureResult(
+                homeCapturedLive = false,
+                lockCapturedLive = false,
+                hasHomeSaved = WallpaperBackupManager.hasSlot(context, WallpaperSlot.HOME),
+                hasLockSaved = WallpaperBackupManager.hasSlot(context, WallpaperSlot.LOCK),
+            )
+        }
+
         val theme = ThemeStore.load(context)
-        val devProfile = DevSettingsManager.loadProfile(context)
-            ?: DevSettingsManager.loadAutoBackup(context)
-            ?: DevSettingsManager.captureCurrent(context, "Kayıtlı Profil").snapshot
+        val devProfile = if (captureLive && DevSettingsManager.isDeveloperOptionsEnabled(context)) {
+            val fresh = DevSettingsManager.captureCurrent(context, "Kayıtlı Profil").snapshot
+            DevSettingsManager.saveProfile(context, fresh)
+            fresh
+        } else {
+            DevSettingsManager.loadProfile(context)
+                ?: DevSettingsManager.loadAutoBackup(context)
+                ?: DevSettingsManager.captureCurrent(context, "Kayıtlı Profil").snapshot
+        }
+
         val homeWp = WallpaperBackupManager.readBytes(context, WallpaperSlot.HOME)
         val lockWp = WallpaperBackupManager.readBytes(context, WallpaperSlot.LOCK)
-        val lockRef = WallpaperBackupManager.readBytes(context, WallpaperSlot.LOCK_REFERENCE)
         val manifest = BackupManifest(
             version = BackupManifest.CURRENT_VERSION,
             appVersion = BuildConfig.VERSION_NAME,
@@ -217,7 +238,6 @@ object BackupArchiveManager {
             deviceModel = Build.MODEL.orEmpty(),
             hasHomeWallpaper = homeWp != null,
             hasLockWallpaper = lockWp != null,
-            hasLockReference = lockRef != null,
             hasDevProfile = true,
         )
         return BackupPayload(
@@ -226,19 +246,28 @@ object BackupArchiveManager {
             devSettings = devProfile,
             homeWallpaper = homeWp,
             lockWallpaper = lockWp,
-            lockReference = lockRef,
-        )
+        ) to wpCapture
     }
 
-    fun exportToUri(context: Context, uri: Uri): Boolean {
+    fun buildPayload(context: Context, captureLive: Boolean = true): BackupPayload =
+        buildPayloadWithCapture(context, captureLive).first
+
+    fun exportToUri(context: Context, uri: Uri, captureLive: Boolean = true): ExportResult {
         return try {
-            val payload = buildPayload(context)
+            val (payload, wpCapture) = buildPayloadWithCapture(context, captureLive)
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 exportToStream(payload, out)
-            } ?: return false
-            true
+            } ?: return ExportResult(success = false)
+            ExportResult(
+                success = true,
+                devSettingsCount = payload.devSettings?.values?.size ?: 0,
+                homeCapturedLive = wpCapture.homeCapturedLive,
+                lockCapturedLive = wpCapture.lockCapturedLive,
+                hasHomeWallpaper = payload.homeWallpaper != null,
+                hasLockWallpaper = payload.lockWallpaper != null,
+            )
         } catch (_: Throwable) {
-            false
+            ExportResult(success = false)
         }
     }
 
@@ -287,9 +316,6 @@ object BackupArchiveManager {
         }
         payload.lockWallpaper?.let {
             if (WallpaperBackupManager.saveBytes(context, WallpaperSlot.LOCK, it)) wpSaved++
-        }
-        payload.lockReference?.let {
-            if (WallpaperBackupManager.saveBytes(context, WallpaperSlot.LOCK_REFERENCE, it)) wpSaved++
         }
 
         var wpApplied = 0

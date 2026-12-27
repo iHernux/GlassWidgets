@@ -12,6 +12,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class BackupArchiveTest {
 
@@ -32,15 +34,13 @@ class BackupArchiveTest {
         val dev = DevSettingsCatalog.defaultA55Preset("2026-12-27T14:00:00Z")
         val homeBytes = byteArrayOf(1, 2, 3, 4, 5)
         val lockBytes = byteArrayOf(10, 20, 30, 40)
-        val refBytes = byteArrayOf(99, 100, 101)
         val manifest = BackupManifest(
-            version = 1,
-            appVersion = "0.2.0",
+            version = BackupManifest.CURRENT_VERSION,
+            appVersion = "0.2.2",
             exportedAt = "2026-12-27T14:00:00Z",
             deviceModel = "SM-A556E",
             hasHomeWallpaper = true,
             hasLockWallpaper = true,
-            hasLockReference = true,
             hasDevProfile = true,
         )
 
@@ -52,7 +52,6 @@ class BackupArchiveTest {
                 devSettings = dev,
                 homeWallpaper = homeBytes,
                 lockWallpaper = lockBytes,
-                lockReference = refBytes,
             ),
             baos,
         )
@@ -64,14 +63,27 @@ class BackupArchiveTest {
         assertEquals(dev, imported.devSettings)
         assertArrayEquals(homeBytes, imported.homeWallpaper)
         assertArrayEquals(lockBytes, imported.lockWallpaper)
-        assertArrayEquals(refBytes, imported.lockReference)
     }
 
     @Test
-    fun importFromStream_rejectsEmptyOrInvalidArchive() {
+    fun importFromStream_ignoresLegacyLockRefAndRejectsEmptyArchive() {
         val emptyZip = ByteArrayOutputStream().also {
-            java.util.zip.ZipOutputStream(it).close()
+            ZipOutputStream(it).close()
         }.toByteArray()
         assertNull(BackupArchiveManager.importFromStream(ByteArrayInputStream(emptyZip)))
+
+        val legacyZip = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zos ->
+                zos.putNextEntry(ZipEntry("theme_config.json"))
+                zos.write(BackupArchiveManager.encodeThemeConfig(ThemeConfig()).toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("wallpapers/lock_ref.png"))
+                zos.write(byteArrayOf(7, 8, 9))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+        val imported = BackupArchiveManager.importFromStream(ByteArrayInputStream(legacyZip))
+        assertNotNull(imported)
+        assertEquals(ThemeConfig(), imported!!.themeConfig)
     }
 }

@@ -291,6 +291,41 @@ object DevSettingsCatalog {
             "Koyu modda duvar kağıdını karart", "Apply dark mode to wallpaper",
             SettingCategory.LOCK_AND_PANEL, "1",
         ),
+        SettingSpec(
+            SettingNamespace.SYSTEM, "font_scale",
+            "Yazı tipi ölçeği", "Font scale",
+            SettingCategory.LOCK_AND_PANEL, "1.0",
+        ),
+        SettingSpec(
+            SettingNamespace.SYSTEM, "font_size",
+            "Yazı tipi boyutu", "Font size",
+            SettingCategory.LOCK_AND_PANEL, "",
+        ),
+        SettingSpec(
+            SettingNamespace.SYSTEM, "screen_brightness_mode",
+            "Otomatik parlaklık", "Auto brightness mode",
+            SettingCategory.SYSTEM_TWEAKS, "",
+        ),
+        SettingSpec(
+            SettingNamespace.SYSTEM, "screen_off_timeout",
+            "Ekran zaman aşımı", "Screen timeout",
+            SettingCategory.SYSTEM_TWEAKS, "",
+        ),
+        SettingSpec(
+            SettingNamespace.SECURE, "lock_screen_show_notifications",
+            "Kilit ekranı bildirimleri", "Lock screen notifications",
+            SettingCategory.LOCK_AND_PANEL, "1",
+        ),
+        SettingSpec(
+            SettingNamespace.SECURE, "lock_screen_allow_private_notifications",
+            "Kilit ekranında bildirim içeriği", "Lock screen private notifications",
+            SettingCategory.LOCK_AND_PANEL, "",
+        ),
+        SettingSpec(
+            SettingNamespace.GLOBAL, "quickstar_indicator_clock_date_format",
+            "Durum çubuğu saat/tarih biçimi", "Status bar clock/date format",
+            SettingCategory.LOCK_AND_PANEL, "0",
+        ),
     )
 
     val specsByFullKey: Map<String, SettingSpec> = specs.associateBy { it.fullKey }

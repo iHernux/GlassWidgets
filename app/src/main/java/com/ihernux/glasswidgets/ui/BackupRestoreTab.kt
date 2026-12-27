@@ -1,6 +1,5 @@
 package com.ihernux.glasswidgets.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -21,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +34,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ihernux.glasswidgets.backup.BackupArchiveManager
 import com.ihernux.glasswidgets.backup.SamsungShortcutLauncher
 import com.ihernux.glasswidgets.backup.WallpaperBackupManager
@@ -45,21 +49,53 @@ import java.time.LocalDate
 @Composable
 fun BackupRestoreTab(isTr: Boolean, onDataChanged: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf("") }
     var statusWarning by remember { mutableStateOf(false) }
     var pendingSlot by remember { mutableStateOf(WallpaperSlot.HOME) }
     var wpTick by remember { mutableIntStateOf(0) }
+    var hasAllFiles by remember { mutableStateOf(WallpaperBackupManager.hasAllFilesAccess()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAllFiles = WallpaperBackupManager.hasAllFilesAccess()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val ok = BackupArchiveManager.exportToUri(context, uri)
-        statusWarning = !ok
-        status = if (ok) {
-            if (isTr) "Tüm kurulum .zip yedeği olarak dışa aktarıldı." else "Backup exported to .zip."
+        val res = BackupArchiveManager.exportToUri(context, uri, captureLive = true)
+        wpTick++
+        if (!res.success) {
+            statusWarning = true
+            status = if (isTr) "Yedek dışa aktarılamadı." else "Failed to export backup."
         } else {
-            if (isTr) "Yedek dışa aktarılamadı." else "Failed to export backup."
+            val missingWp = mutableListOf<String>()
+            if (!res.hasHomeWallpaper) missingWp.add(if (isTr) "Ana" else "Home")
+            if (!res.hasLockWallpaper) missingWp.add(if (isTr) "Kilit" else "Lock")
+            statusWarning = missingWp.isNotEmpty()
+            status = if (isTr) {
+                buildString {
+                    append("Yedeklendi: Tema ✓ · ${res.devSettingsCount} ayar")
+                    if (res.homeCapturedLive && res.lockCapturedLive) {
+                        append(" · Ana/Kilit duvar kağıdı otomatik alındı")
+                    } else {
+                        val parts = mutableListOf<String>()
+                        if (res.hasHomeWallpaper) parts.add(if (res.homeCapturedLive) "Ana(oto)" else "Ana(kayıtlı)")
+                        if (res.hasLockWallpaper) parts.add(if (res.lockCapturedLive) "Kilit(oto)" else "Kilit(kayıtlı)")
+                        if (parts.isNotEmpty()) append(" · ${parts.joinToString("/")}")
+                        if (missingWp.isNotEmpty()) append(" · Eksik: ${missingWp.joinToString("/")}")
+                    }
+                }
+            } else {
+                "Exported: theme ✓ · ${res.devSettingsCount} settings · home=${res.hasHomeWallpaper} lock=${res.hasLockWallpaper}"
+            }
         }
     }
 
@@ -91,7 +127,7 @@ fun BackupRestoreTab(isTr: Boolean, onDataChanged: () -> Unit) {
         if (ok) {
             wpTick++
             statusWarning = false
-            status = if (isTr) "Görsel yedeğe eklendi." else "Image saved to backup."
+            status = if (isTr) "Duvar kağıdı yedeğe eklendi." else "Wallpaper saved to backup."
         } else {
             statusWarning = true
             status = if (isTr) "Görsel okunamadı." else "Failed to import image."
@@ -99,142 +135,145 @@ fun BackupRestoreTab(isTr: Boolean, onDataChanged: () -> Unit) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // One-tap full restore
-        SectionCard(title = if (isTr) "Tek Tıkla Geri Yükle" else "One-Tap Full Restore") {
+        // Card 1: One-tap backup & restore
+        SectionCard(title = if (isTr) "Tek Tıkla Yedekle & Geri Yükle" else "One-Tap Backup & Restore") {
             Text(
                 text = if (isTr) {
-                    "Kayıtlı widget temasını, geliştirici ayarlarını ve eklediğin duvar kağıtlarını tek dokunuşla geri uygular."
+                    "Tek dokunuşla tema ayarlarını, tüm geliştirici/sistem/kilit ayarlarını ve mevcut duvar kağıtlarını otomatik çekip .zip olarak yedekler."
                 } else {
-                    "Re-applies your saved widget theme, developer settings profile, and saved wallpapers in one tap."
+                    "Automatically pulls your theme, developer/system/lock settings, and current wallpapers into one .zip archive."
                 },
                 color = Color(0xFF9EA6B2),
                 fontSize = 12.sp,
             )
+
             Button(
                 onClick = {
-                    val res = BackupArchiveManager.restoreEverythingOnDevice(context)
-                    onDataChanged()
-                    statusWarning = res.bluetoothAbsVolWarning
-                    status = if (isTr) {
-                        buildString {
-                            append("Geri yüklendi: Tema ✓ · ${res.devAppliedCount} ayar · ${res.wallpapersApplied} duvar kağıdı.")
-                            if (res.bluetoothAbsVolWarning) append(" BT AbsVol kontrol et.")
-                        }
-                    } else {
-                        "Restored theme, ${res.devAppliedCount} settings, ${res.wallpapersApplied} wallpapers."
-                    }
+                    exportLauncher.launch("glasswidgets-yedek-${LocalDate.now()}.zip")
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFCCCCCC),
                     contentColor = Color(0xFF111214),
                 ),
             ) {
-                Text(if (isTr) "Tek Tıkla Her Şeyi Geri Yükle" else "Restore Everything Now", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isTr) "Mevcut Kurulumu Yedekle (.zip)" else "Backup Current Setup (.zip)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        exportLauncher.launch("glasswidgets-yedek-${LocalDate.now()}.zip")
-                    },
-                    modifier = Modifier.weight(1f).height(42.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(if (isTr) "Dışa Aktar (.zip)" else "Export (.zip)", color = Color(0xFFE5E7EB), fontSize = 12.sp)
-                }
                 OutlinedButton(
                     onClick = {
                         importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                     },
                     modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text(if (isTr) "İçe Aktar (.zip)" else "Import (.zip)", color = Color(0xFFE5E7EB), fontSize = 12.sp)
+                    Text(
+                        text = if (isTr) "Yedekten Geri Yükle (.zip)" else "Restore (.zip)",
+                        color = Color(0xFFE5E7EB),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val res = BackupArchiveManager.restoreEverythingOnDevice(context)
+                        onDataChanged()
+                        statusWarning = res.bluetoothAbsVolWarning
+                        status = if (isTr) {
+                            buildString {
+                                append("Uygulandı: Tema ✓ · ${res.devAppliedCount} ayar · ${res.wallpapersApplied} duvar kağıdı.")
+                                if (res.bluetoothAbsVolWarning) append(" BT AbsVol kontrol et.")
+                            }
+                        } else {
+                            "Applied theme, ${res.devAppliedCount} settings, ${res.wallpapersApplied} wallpapers."
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(
+                        text = if (isTr) "Son Kaydı Şimdi Uygula" else "Re-apply Saved",
+                        color = Color(0xFFE5E7EB),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
                 }
             }
 
             StatusPillText(status, isWarning = statusWarning)
         }
 
-        // Wallpapers & Lock screen reference
-        SectionCard(title = if (isTr) "Duvar Kağıtları & Kilit Ekranı Referansı" else "Wallpapers & Lock Screen Reference") {
-            WallpaperSlotRow(
-                slot = WallpaperSlot.HOME,
-                title = if (isTr) "Ana Ekran Duvar Kağıdı" else "Home Screen Wallpaper",
-                wpTick = wpTick,
-                isTr = isTr,
-                onPick = {
-                    pendingSlot = WallpaperSlot.HOME
-                    imagePickerLauncher.launch("image/*")
+        // Card 2: Automatic wallpaper capture
+        SectionCard(title = if (isTr) "Otomatik Duvar Kağıdı Yakalama" else "Automatic Wallpaper Capture") {
+            PermissionRow(
+                title = if (isTr) "Tüm Dosyalara Erişim" else "All Files Access",
+                subtitle = if (isTr) {
+                    "Mevcut ana ve kilit duvar kağıtlarını galeriden seçmeden otomatik okumak için"
+                } else {
+                    "Reads active home & lock wallpapers automatically without manual picking"
                 },
-                onApply = {
-                    val ok = WallpaperBackupManager.applyWallpaper(context, WallpaperSlot.HOME)
-                    statusWarning = !ok
-                    status = if (ok) {
-                        if (isTr) "Ana ekran duvar kağıdı uygulandı." else "Home wallpaper applied."
-                    } else {
-                        if (isTr) "Uygulanamadı." else "Failed to apply."
-                    }
-                },
-                onDelete = {
-                    WallpaperBackupManager.deleteSlot(context, WallpaperSlot.HOME)
-                    wpTick++
-                },
+                granted = hasAllFiles,
+                grantedText = if (isTr) "Açık" else "Granted",
+                grantText = if (isTr) "İzin Ver" else "Grant",
+                onAction = { SamsungShortcutLauncher.openAllFilesAccess(context) },
             )
-            WallpaperSlotRow(
-                slot = WallpaperSlot.LOCK,
-                title = if (isTr) "Kilit Ekranı Duvar Kağıdı" else "Lock Screen Wallpaper",
-                wpTick = wpTick,
-                isTr = isTr,
-                onPick = {
-                    pendingSlot = WallpaperSlot.LOCK
-                    imagePickerLauncher.launch("image/*")
-                },
-                onApply = {
-                    val ok = WallpaperBackupManager.applyWallpaper(context, WallpaperSlot.LOCK)
-                    statusWarning = !ok
-                    status = if (ok) {
-                        if (isTr) "Kilit ekranı duvar kağıdı uygulandı." else "Lock screen wallpaper applied."
-                    } else {
-                        if (isTr) "Uygulanamadı." else "Failed to apply."
-                    }
-                },
-                onDelete = {
-                    WallpaperBackupManager.deleteSlot(context, WallpaperSlot.LOCK)
-                    wpTick++
-                },
-            )
-            WallpaperSlotRow(
-                slot = WallpaperSlot.LOCK_REFERENCE,
-                title = if (isTr) "Saat Tasarımı Referans Görseli" else "Clock Layout Reference Screenshot",
-                wpTick = wpTick,
-                isTr = isTr,
-                allowApply = false,
-                onPick = {
-                    pendingSlot = WallpaperSlot.LOCK_REFERENCE
-                    imagePickerLauncher.launch("image/*")
-                },
-                onApply = {},
-                onDelete = {
-                    WallpaperBackupManager.deleteSlot(context, WallpaperSlot.LOCK_REFERENCE)
-                    wpTick++
-                },
-            )
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CompactWallpaperBox(
+                    modifier = Modifier.weight(1f),
+                    slot = WallpaperSlot.HOME,
+                    title = if (isTr) "Ana Ekran" else "Home",
+                    wpTick = wpTick,
+                    isTr = isTr,
+                    onCapture = {
+                        val ok = WallpaperBackupManager.captureFromSystem(context, WallpaperSlot.HOME)
+                        wpTick++
+                        statusWarning = !ok
+                        status = if (ok) {
+                            if (isTr) "Ana ekran duvar kağıdı sistemden çekildi." else "Captured home wallpaper."
+                        } else {
+                            if (isTr) "Sistem ana duvar kağıdını vermedi; izni kontrol et veya elle seç." else "Could not capture home wallpaper."
+                        }
+                    },
+                    onPickFallback = {
+                        pendingSlot = WallpaperSlot.HOME
+                        imagePickerLauncher.launch("image/*")
+                    },
+                )
+                CompactWallpaperBox(
+                    modifier = Modifier.weight(1f),
+                    slot = WallpaperSlot.LOCK,
+                    title = if (isTr) "Kilit Ekranı" else "Lock",
+                    wpTick = wpTick,
+                    isTr = isTr,
+                    onCapture = {
+                        val ok = WallpaperBackupManager.captureFromSystem(context, WallpaperSlot.LOCK)
+                        wpTick++
+                        statusWarning = !ok
+                        status = if (ok) {
+                            if (isTr) "Kilit ekranı duvar kağıdı sistemden çekildi." else "Captured lock wallpaper."
+                        } else {
+                            if (isTr) "Android kilit duvar kağıdını vermedi; 'Elle Seç' ile bir kez ekleyebilirsin." else "Lock wallpaper unavailable from system; pick once manually."
+                        }
+                    },
+                    onPickFallback = {
+                        pendingSlot = WallpaperSlot.LOCK
+                        imagePickerLauncher.launch("image/*")
+                    },
+                )
+            }
         }
 
-        // Samsung One UI Layout Shortcuts
-        SectionCard(title = if (isTr) "Samsung Düzen Kısayolları (One UI)" else "Samsung Layout Shortcuts (One UI)") {
-            Text(
-                text = if (isTr) {
-                    "One UI ana ekran yerleşimi ve dinamik kilit ekranı saati sistem korumalı olduğu için aşağıdan ilgili Samsung ekranına tek dokunuşla atlayabilirsin."
-                } else {
-                    "One UI home layouts and dynamic lock screen clocks are protected by Samsung; jump straight to them below."
-                },
-                color = Color(0xFF9EA6B2),
-                fontSize = 12.sp,
-            )
+        // Card 3: One UI Shortcuts (strictly Home Up + Theme Park)
+        SectionCard(title = if (isTr) "Samsung One UI Kısayolları" else "Samsung One UI Shortcuts") {
             ShortcutRow(
                 title = "Home Up",
                 subtitle = if (isTr) "Ana ekran ikon, klasör & widget yerleşimi Backup / Restore" else "Home grid, folders & widget layout backup/restore",
@@ -257,53 +296,40 @@ fun BackupRestoreTab(isTr: Boolean, onDataChanged: () -> Unit) {
                     }
                 },
             )
-            ShortcutRow(
-                title = if (isTr) "LockStar / Kilit Ekranı" else "LockStar / Lock Screen",
-                subtitle = if (isTr) "Dinamik saat boyutu, konumu ve kısayollar" else "Dynamic clock size, position & shortcuts",
-                actionLabel = if (isTr) "Aç" else "Open",
-                onClick = {
-                    if (!SamsungShortcutLauncher.openLockStar(context)) {
-                        SamsungShortcutLauncher.openLockScreenSettings(context)
-                    }
-                },
-            )
         }
     }
 }
 
 @Composable
-private fun WallpaperSlotRow(
+private fun CompactWallpaperBox(
+    modifier: Modifier = Modifier,
     slot: WallpaperSlot,
     title: String,
     wpTick: Int,
     isTr: Boolean,
-    allowApply: Boolean = true,
-    onPick: () -> Unit,
-    onApply: () -> Unit,
-    onDelete: () -> Unit,
+    onCapture: () -> Unit,
+    onPickFallback: () -> Unit,
 ) {
     val context = LocalContext.current
     val preview = remember(slot, wpTick) {
         WallpaperBackupManager.loadPreviewBitmap(context, slot, maxDim = 240)?.asImageBitmap()
     }
-    val hasImage = remember(slot, wpTick) { WallpaperBackupManager.hasSlot(context, slot) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    Column(
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF1E2127))
             .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(14.dp))
             .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .fillMaxWidth()
+                .height(84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF121418))
-                .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(10.dp)),
+                .background(Color(0xFF111317))
+                .border(1.dp, Color(0xFF262A32), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (preview != null) {
@@ -311,48 +337,43 @@ private fun WallpaperSlotRow(
                     bitmap = preview,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(84.dp),
                 )
             } else {
-                Text("—", color = Color(0xFF6B7280), fontSize = 14.sp)
+                Text(if (isTr) "Kayıt yok" else "Empty", color = Color(0xFF6B7280), fontSize = 11.sp)
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = Color(0xFFF3F5F7), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                OutlinedButton(
-                    onClick = onPick,
-                    modifier = Modifier.height(32.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                ) {
-                    Text(if (hasImage) (if (isTr) "Değiştir" else "Replace") else (if (isTr) "Seç" else "Pick"), color = Color(0xFFE5E7EB), fontSize = 11.sp)
-                }
-                if (hasImage && allowApply) {
-                    Button(
-                        onClick = onApply,
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFCCCCCC),
-                            contentColor = Color(0xFF111214),
-                        ),
-                    ) {
-                        Text(if (isTr) "Uygula" else "Apply", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (hasImage) {
-                    OutlinedButton(
-                        onClick = onDelete,
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    ) {
-                        Text(if (isTr) "Sil" else "Del", color = Color(0xFFE5A9A9), fontSize = 11.sp)
-                    }
-                }
-            }
+        Text(title, color = Color(0xFFF3F5F7), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Button(
+            onClick = onCapture,
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFCCCCCC),
+                contentColor = Color(0xFF111214),
+            ),
+        ) {
+            Text(
+                text = if (isTr) "Sistemden Çek" else "Pull Live",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OutlinedButton(
+            onClick = onPickFallback,
+            modifier = Modifier.fillMaxWidth().height(30.dp),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+        ) {
+            Text(
+                text = if (isTr) "Elle Seç" else "Pick",
+                color = Color(0xFF9EA6B2),
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
         }
     }
 }

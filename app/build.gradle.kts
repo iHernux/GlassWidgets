@@ -11,8 +11,8 @@ android {
         applicationId = "com.ihernux.glasswidgets"
         minSdk = 26
         targetSdk = 36
-        versionCode = 201
-        versionName = "0.2.1"
+        versionCode = 202
+        versionName = "0.2.2"
     }
 
     buildTypes {

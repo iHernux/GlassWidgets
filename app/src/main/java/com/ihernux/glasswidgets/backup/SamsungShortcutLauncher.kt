@@ -50,6 +50,15 @@ object SamsungShortcutLauncher {
         return tryStart(context, intent)
     }
 
+    fun openAllFilesAccess(context: Context): Boolean {
+        val pkgIntent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+            data = android.net.Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return tryStart(context, pkgIntent) ||
+            tryLaunchAction(context, Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    }
+
     fun openTami(context: Context): Boolean =
         tryLaunchPackage(context, PKG_TAMI)
 
